@@ -163,3 +163,7 @@
   container, AI status. The in-image build stages (Maven, npm, pip inside Docker) could not run here because
   containers have no route to the proxy; the new CI job covers them.
 - Wrote `DEPLOYMENT.md`.
+- CI now runs on `develop`, so the first runs happened. They found four problems, all fixed: Vitest collected
+  `e2e/app.spec.js` (now limited to `src/**/*.test.*`); two AI integration tests counted or selected Gemini stub calls
+  that background commentary from earlier tests could also produce; the web image health check used `localhost`,
+  which is `::1` in Alpine while nginx listens on IPv4. Run 50896550661: backend, frontend, ML and docker jobs green.
