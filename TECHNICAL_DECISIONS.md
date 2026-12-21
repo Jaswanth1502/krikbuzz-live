@@ -32,3 +32,5 @@
 | TD-28 | 2026-12-21 | Wicket on a free hit: only run out / obstructing / handled ball, including off a wide | Laws of cricket (free hit). |
 | TD-29 | 2026-12-21 | Provider snapshot external id = SHA-256 of status text + score lines | Polling the same score is a no-op; any change is one new event. |
 | TD-30 | 2026-12-21 | `deliveries.extras_runs` includes the 1-run wide/no-ball penalty | `runs_batter + extras_runs` sums to the innings total. |
+| TD-31 | 2026-12-21 | Spring simple broker; Redis Pub/Sub relay only when `REALTIME_REDIS_RELAY=true` | Brief: Redis only where needed for cross-instance distribution. |
+| TD-32 | 2026-12-21 | Clients use sequence numbers for gap detection and REST replay for recovery | No server-side per-client buffers; works across reconnects and instances. |

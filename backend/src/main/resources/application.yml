@@ -15,6 +15,11 @@ spring:
       hibernate:
         jdbc:
           time_zone: UTC
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:}
   flyway:
     enabled: true
     locations: classpath:db/migration
@@ -23,6 +28,9 @@ server:
   error:
     include-stacktrace: never
 management:
+  health:
+    redis:
+      enabled: ${krikbuzz.realtime.redis-relay:false}
   endpoints:
     web:
       exposure:
@@ -52,3 +60,6 @@ krikbuzz:
     polling-enabled: ${CRICKETDATA_POLLING_ENABLED:false}
     current-matches-cache-ttl: 10m             # also the polling interval; the daily budget caps total calls
     match-info-cache-ttl: 3m
+  realtime:
+    # true when running more than one backend instance: events are relayed through Redis Pub/Sub
+    redis-relay: ${REALTIME_REDIS_RELAY:false}

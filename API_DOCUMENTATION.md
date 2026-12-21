@@ -66,6 +66,19 @@ Use `battingOrder` / `bowlingOrder` for display order (JSON object key order is 
 
 Delivery payload: `{kind:"DELIVERY", bowlerId, strikerId, nonStrikerId, batRuns, extrasType, extraRuns, wicketType, dismissedId}`.
 
+## WebSocket (STOMP)
+
+Endpoint: `ws://<host>/ws` (STOMP 1.2, heartbeats 10s). No login needed to subscribe.
+
+| Destination | Content |
+|---|---|
+| `/topic/matches/{id}` | `LiveMessage {matchId, sequence, type, payload, score}` for every committed event |
+
+`score` = `{phase, innings, battingTeamId, runs, wickets, overs, target, strikerId, nonStrikerId, bowlerId, freeHit, result, providerStatus}`.
+
+Reconnect protocol: remember the highest `sequence` received. After reconnecting, subscribe first, then call
+`GET /api/v1/matches/{id}/events?afterSeq=<last>` and apply those; ignore live messages with `sequence <= last`.
+
 ## Admin: simulator
 
 | Method | Path | Notes |

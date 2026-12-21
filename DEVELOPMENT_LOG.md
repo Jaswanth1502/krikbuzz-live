@@ -74,3 +74,13 @@
 - `ProviderSnapshotRecorder` turns CricketData imports into `SCORE_SNAPSHOT` events keyed by a content hash.
 - `MatchScoreState.snapshot` holds the latest real score; simulated innings stay separate.
 - Result: 91 backend tests pass.
+
+## 2026-12-21 — Stage 8
+- Spring WebSocket + STOMP simple broker, heartbeats, `/ws` endpoint restricted to configured origins.
+- `MatchBroadcaster` (`@TransactionalEventListener(AFTER_COMMIT)`) → `LiveRelay` (local, or Redis Pub/Sub when enabled).
+- `LiveMessage {matchId, sequence, type, payload, score}`; `LiveScore` summary computed in the same transaction.
+- Bugs found and fixed:
+  1. Subscribers received messages out of order (e.g. 1,2,3,4,7,5,8,6) because the STOMP outbound channel is a
+     thread pool. Fixed with `setPreservePublishOrder(true)`.
+  2. Redis listener dispatch was concurrent and reordered messages; now a single dispatch thread.
+- CI gets a Redis service. Result: 95 backend tests pass (ordering tests repeated 3× without failure).

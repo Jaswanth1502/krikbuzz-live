@@ -2,6 +2,7 @@ package com.krikbuzz.match;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.krikbuzz.scoring.LiveScore;
 import com.krikbuzz.scoring.MatchScoreState;
 import com.krikbuzz.scoring.ScoringEngine;
 import com.krikbuzz.scoring.ScoreSnapshot;
@@ -78,7 +79,7 @@ public class MatchEventStore {
         if (isDuplicate(match, source, externalEventId)) return new Appended(row.getLastSequence(), state, true);
         MatchProjector.BallPosition pos = MatchProjector.BallPosition.before(state);
         ScoringEngine.apply(state, event);
-        MatchEvent stored = store(match, row, source, typeOf(event), write(event), externalEventId);
+        MatchEvent stored = store(match, row, state, source, typeOf(event), write(event), externalEventId);
         row.setState(write(state));
         projector.project(match, stored, event, state, pos);
         return new Appended(stored.getSequence(), state, false);
@@ -95,7 +96,7 @@ public class MatchEventStore {
         MatchScoreState state = read(row.getState());
         if (isDuplicate(match, source, externalEventId)) return new Appended(row.getLastSequence(), state, true);
         state.snapshot = snapshot;
-        MatchEvent stored = store(match, row, source, MatchEventType.SCORE_SNAPSHOT, write(snapshot), externalEventId);
+        MatchEvent stored = store(match, row, state, source, MatchEventType.SCORE_SNAPSHOT, write(snapshot), externalEventId);
         row.setState(write(state));
         return new Appended(stored.getSequence(), state, false);
     }
@@ -109,11 +110,11 @@ public class MatchEventStore {
     @Transactional(propagation = Propagation.MANDATORY)
     public long appendControl(Match match, MatchSource source, MatchEventType type, Map<String, ?> payload) {
         MatchState row = lock(match.getId());
-        return store(match, row, source, type, write(payload), null).getSequence();
+        return store(match, row, read(row.getState()), source, type, write(payload), null).getSequence();
     }
 
-    private MatchEvent store(Match match, MatchState row, MatchSource source, MatchEventType type, String payload,
-                             String externalEventId) {
+    private MatchEvent store(Match match, MatchState row, MatchScoreState state, MatchSource source,
+                             MatchEventType type, String payload, String externalEventId) {
         long seq = row.getLastSequence() + 1;
         MatchEvent e = new MatchEvent();
         e.setMatch(match);
@@ -125,7 +126,7 @@ public class MatchEventStore {
         e.setOccurredAt(clock.instant());
         events.save(e);
         row.setLastSequence(seq);
-        publisher.publishEvent(new MatchEventAppended(match.getId(), seq, type, payload));
+        publisher.publishEvent(new MatchEventAppended(match.getId(), seq, type, payload, LiveScore.of(state)));
         return e;
     }
 

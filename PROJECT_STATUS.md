@@ -12,8 +12,9 @@ _Last updated: 2026-12-21_
 | 5 | CricketData integration | ✅ Done · ⚠️ live data check waits for an API key |
 | 6 | Demo simulator (includes the pure scoring engine) | ✅ Done |
 | 7 | Scoring engine and event persistence | ✅ Done |
-| 8 | WebSocket real-time system | ⏳ Next |
-| 9–16 | See ARCHITECTURE.md §Stages | Not started |
+| 8 | WebSocket real-time system | ✅ Done |
+| 9 | Prediction and leaderboard | ⏳ Next |
+| 10–16 | See ARCHITECTURE.md §Stages | Not started |
 
 ## Stage 1 acceptance (verified 2026-12-21)
 
@@ -113,6 +114,21 @@ Test fixtures are synthetic, shaped after the published schema, and labelled as 
 | Projections agree with state: runs, wickets, legal balls, extras, deliveries per event | ✅ test |
 | Real snapshots kept in `state.snapshot`, never mixed into simulated innings | ✅ test |
 | Backend `./mvnw verify` | ✅ 91 tests, 0 failures |
+
+## Stage 8 acceptance (verified 2026-12-21)
+
+| Check | Result |
+|---|---|
+| STOMP over WebSocket at `/ws`, topic `/topic/matches/{id}` | ✅ real client tests |
+| Score, delivery and status events with a compact live score | ✅ |
+| Broadcast only after commit; rolled-back events never sent | ✅ test |
+| Messages arrive in sequence order | ✅ (bug found and fixed, see log) |
+| Reconnect: missed events via `/events?afterSeq=`, live stream continues without gap | ✅ test |
+| One backend poller/simulator feeds all subscribers (no per-user provider calls) | ✅ by design |
+| Optional Redis Pub/Sub relay for multiple instances (`REALTIME_REDIS_RELAY=true`) | ✅ test against local Redis |
+| Backend `./mvnw verify` | ✅ 95 tests, 0 failures |
+
+`/topic/matches/{id}/chat` is added with fan chat in Stage 10; AI commentary and win probability messages in Stages 11–12.
 
 ## Pending / blockers
 
