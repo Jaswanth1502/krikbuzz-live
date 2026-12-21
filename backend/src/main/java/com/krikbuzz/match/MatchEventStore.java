@@ -4,6 +4,7 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.krikbuzz.scoring.MatchScoreState;
 import com.krikbuzz.scoring.ScoringEngine;
+import com.krikbuzz.scoring.ScoreSnapshot;
 import com.krikbuzz.scoring.ScoringEvent;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
@@ -25,18 +26,21 @@ public class MatchEventStore {
     private final MatchEventRepository events;
     private final ObjectMapper mapper;
     private final ApplicationEventPublisher publisher;
+    private final MatchProjector projector;
     private final Clock clock;
 
     public MatchEventStore(MatchStateRepository states, MatchEventRepository events, ObjectMapper mapper,
-                           ApplicationEventPublisher publisher, Clock clock) {
+                           ApplicationEventPublisher publisher, MatchProjector projector, Clock clock) {
         this.states = states;
         this.events = events;
         this.mapper = mapper;
         this.publisher = publisher;
+        this.projector = projector;
         this.clock = clock;
     }
 
-    public record Appended(long sequence, MatchScoreState state) {
+    /** {@code duplicate} is true when the external event id was already stored; nothing changed then. */
+    public record Appended(long sequence, MatchScoreState state, boolean duplicate) {
     }
 
     /** Creates the empty state row for a match (idempotent). */
@@ -62,25 +66,54 @@ public class MatchEventStore {
         return states.findById(matchId).map(MatchState::getLastSequence).orElse(0L);
     }
 
-    /** Validates and applies a scoring event. A {@link com.krikbuzz.scoring.ScoringException} rolls everything back. */
+    /**
+     * Validates and applies a scoring event, then updates the innings/delivery projections. Events carrying an
+     * external id already stored for this match and source are ignored (provider re-deliveries).
+     * A {@link com.krikbuzz.scoring.ScoringException} rolls everything back.
+     */
     @Transactional(propagation = Propagation.MANDATORY)
     public Appended appendScoring(Match match, MatchSource source, ScoringEvent event, String externalEventId) {
         MatchState row = lock(match.getId());
-        MatchScoreState state = ScoringEngine.apply(read(row.getState()), event);
-        long seq = store(match, row, source, typeOf(event), write(event), externalEventId);
+        MatchScoreState state = read(row.getState());
+        if (isDuplicate(match, source, externalEventId)) return new Appended(row.getLastSequence(), state, true);
+        MatchProjector.BallPosition pos = MatchProjector.BallPosition.before(state);
+        ScoringEngine.apply(state, event);
+        MatchEvent stored = store(match, row, source, typeOf(event), write(event), externalEventId);
         row.setState(write(state));
-        return new Appended(seq, state);
+        projector.project(match, stored, event, state, pos);
+        return new Appended(stored.getSequence(), state, false);
+    }
+
+    /**
+     * Records a provider score snapshot. {@code externalEventId} should identify the snapshot content so that
+     * an unchanged score polled again is not stored twice.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Appended appendSnapshot(Match match, MatchSource source, ScoreSnapshot snapshot, String externalEventId) {
+        initialize(match);
+        MatchState row = lock(match.getId());
+        MatchScoreState state = read(row.getState());
+        if (isDuplicate(match, source, externalEventId)) return new Appended(row.getLastSequence(), state, true);
+        state.snapshot = snapshot;
+        MatchEvent stored = store(match, row, source, MatchEventType.SCORE_SNAPSHOT, write(snapshot), externalEventId);
+        row.setState(write(state));
+        return new Appended(stored.getSequence(), state, false);
+    }
+
+    private boolean isDuplicate(Match match, MatchSource source, String externalEventId) {
+        return externalEventId != null
+                && events.existsByMatchIdAndSourceAndExternalEventId(match.getId(), source, externalEventId);
     }
 
     /** Non-scoring events (pause, resume, completion, snapshots). */
     @Transactional(propagation = Propagation.MANDATORY)
     public long appendControl(Match match, MatchSource source, MatchEventType type, Map<String, ?> payload) {
         MatchState row = lock(match.getId());
-        return store(match, row, source, type, write(payload), null);
+        return store(match, row, source, type, write(payload), null).getSequence();
     }
 
-    private long store(Match match, MatchState row, MatchSource source, MatchEventType type, String payload,
-                       String externalEventId) {
+    private MatchEvent store(Match match, MatchState row, MatchSource source, MatchEventType type, String payload,
+                             String externalEventId) {
         long seq = row.getLastSequence() + 1;
         MatchEvent e = new MatchEvent();
         e.setMatch(match);
@@ -93,7 +126,7 @@ public class MatchEventStore {
         events.save(e);
         row.setLastSequence(seq);
         publisher.publishEvent(new MatchEventAppended(match.getId(), seq, type, payload));
-        return seq;
+        return e;
     }
 
     private MatchState lock(long matchId) {

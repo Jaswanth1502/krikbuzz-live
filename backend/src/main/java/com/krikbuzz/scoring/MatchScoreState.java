@@ -30,6 +30,8 @@ public class MatchScoreState {
 
     public List<Innings> innings = new ArrayList<>();
     public Result result;
+    /** Only for provider (real) matches that report score lines instead of deliveries. */
+    public ScoreSnapshot snapshot;
 
     public MatchScoreState() {
     }

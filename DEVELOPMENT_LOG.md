@@ -67,3 +67,10 @@
   2. PostgreSQL JSONB reorders object keys, so bowler order of appearance was lost. Added `bowlingOrder` list;
      state comparisons in tests are now structural.
 - Result: 88 backend tests pass; live T20 simulation survived a backend restart and completed.
+
+## 2026-12-21 — Stage 7
+- `MatchProjector` writes `innings` and `deliveries` rows in the event transaction (ball position captured before apply).
+- `MatchEventStore.appendScoring` dedupes by external id; new `appendSnapshot` for provider score lines.
+- `ProviderSnapshotRecorder` turns CricketData imports into `SCORE_SNAPSHOT` events keyed by a content hash.
+- `MatchScoreState.snapshot` holds the latest real score; simulated innings stay separate.
+- Result: 91 backend tests pass.

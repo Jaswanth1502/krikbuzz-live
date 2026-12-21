@@ -30,3 +30,5 @@
 | TD-26 | 2026-12-21 | Simulator randomness = f(seed, sequence) | Deterministic, testable, survives restarts without storing RNG state. |
 | TD-27 | 2026-12-21 | Simulator supports limited-overs formats only | TEST rules (follow-on, declarations, draws) are out of scope for the demo. |
 | TD-28 | 2026-12-21 | Wicket on a free hit: only run out / obstructing / handled ball, including off a wide | Laws of cricket (free hit). |
+| TD-29 | 2026-12-21 | Provider snapshot external id = SHA-256 of status text + score lines | Polling the same score is a no-op; any change is one new event. |
+| TD-30 | 2026-12-21 | `deliveries.extras_runs` includes the 1-run wide/no-ball penalty | `runs_batter + extras_runs` sums to the innings total. |

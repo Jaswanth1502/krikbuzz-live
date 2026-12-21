@@ -11,8 +11,9 @@ _Last updated: 2026-12-21_
 | 4 | Teams, players and match management | ✅ Done |
 | 5 | CricketData integration | ✅ Done · ⚠️ live data check waits for an API key |
 | 6 | Demo simulator (includes the pure scoring engine) | ✅ Done |
-| 7 | Scoring engine and event persistence | ⏳ Next (engine + event log done in 6; remaining: delivery/innings projections, provider snapshot events, dedupe API) |
-| 8–16 | See ARCHITECTURE.md §Stages | Not started |
+| 7 | Scoring engine and event persistence | ✅ Done |
+| 8 | WebSocket real-time system | ⏳ Next |
+| 9–16 | See ARCHITECTURE.md §Stages | Not started |
 
 ## Stage 1 acceptance (verified 2026-12-21)
 
@@ -99,6 +100,19 @@ Test fixtures are synthetic, shaped after the published schema, and labelled as 
 | Same seed ⇒ same match; 12 different seeds all complete validly | ✅ |
 | Live run across a backend restart: resumed once, completed, 117 events with 117 distinct sequences | ✅ smoke test |
 | Backend `./mvnw verify` | ✅ 88 tests, 0 failures |
+
+## Stage 7 acceptance (verified 2026-12-21)
+
+| Check | Result |
+|---|---|
+| Canonical `MatchEvent` used by simulator (DELIVERY etc.) and CricketData (SCORE_SNAPSHOT) | ✅ |
+| Validation through the engine; invalid event rolls back event, state and projections | ✅ test |
+| Sequence numbers gap-free per match; replay endpoint | ✅ (Stage 6 tests) |
+| Duplicate detection by (match, source, external id); unchanged provider score stored once | ✅ tests |
+| Event + state + innings/delivery rows written in one transaction | ✅ |
+| Projections agree with state: runs, wickets, legal balls, extras, deliveries per event | ✅ test |
+| Real snapshots kept in `state.snapshot`, never mixed into simulated innings | ✅ test |
+| Backend `./mvnw verify` | ✅ 91 tests, 0 failures |
 
 ## Pending / blockers
 

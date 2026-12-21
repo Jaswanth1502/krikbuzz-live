@@ -66,6 +66,7 @@ class CricketDataIntegrationTest {
     @Autowired CricketDataSyncService sync;
     @Autowired ApiUsageService usage;
     @Autowired MatchRepository matches;
+    @Autowired com.krikbuzz.match.MatchEventStore store;
     @Autowired JdbcTemplate jdbc;
     @Autowired MockMvc mvc;
     @Autowired TestUsers testUsers;
@@ -190,6 +191,26 @@ class CricketDataIntegrationTest {
         assertThat(done.getResultText()).isEqualTo("Fixture Gamma won by 5 wickets");
         assertThat(jdbc.queryForObject(
                 "SELECT count(*) FROM teams WHERE external_source = 'CRICKETDATA'", Integer.class)).isEqualTo(4);
+
+        // one SCORE_SNAPSHOT per match despite two polls with identical content
+        assertThat(snapshotCount(live.getId())).isEqualTo(1);
+        assertThat(snapshotCount(done.getId())).isEqualTo(1);
+
+        // a changed score produces exactly one new snapshot and updates the state
+        provider.clearCache();
+        STUB.enqueue(200, fixture().replace("\"r\": 141, \"w\": 3, \"o\": 15", "\"r\": 150, \"w\": 3, \"o\": 16"));
+        sync.syncCurrentMatches(CricketProvider.RequestPriority.MANUAL);
+        assertThat(snapshotCount(live.getId())).isEqualTo(2);
+        assertThat(snapshotCount(done.getId())).isEqualTo(1);
+        var state = store.currentState(live.getId());
+        assertThat(state.snapshot.lines().get(1).runs()).isEqualTo(150);
+        assertThat(state.snapshot.provider()).isEqualTo("CRICKETDATA");
+        assertThat(state.innings).isEmpty(); // real data never mixed into ball-by-ball innings
+    }
+
+    private int snapshotCount(long matchId) {
+        return jdbc.queryForObject("SELECT count(*) FROM match_events WHERE match_id = ? AND event_type = 'SCORE_SNAPSHOT'",
+                Integer.class, matchId);
     }
 
     @Test
