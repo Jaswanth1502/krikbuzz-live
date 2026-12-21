@@ -1,0 +1,7 @@
+fastapi==0.128.*
+uvicorn[standard]==0.40.*
+pydantic==2.*
+pandas==2.*
+numpy==2.*
+scikit-learn==1.*
+xgboost==3.*

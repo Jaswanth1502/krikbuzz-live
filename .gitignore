@@ -1,0 +1,28 @@
+# Secrets
+.env
+.env.*
+!.env.example
+
+# Java
+backend/target/
+*.class
+
+# Node
+node_modules/
+frontend/dist/
+coverage/
+
+# Python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+ml-service/datasets/raw/
+ml-service/models/**/*.joblib
+ml-service/models/**/*.json.gz
+
+# IDE / OS
+.idea/
+.vscode/
+*.iml
+.DS_Store
