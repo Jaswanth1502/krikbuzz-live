@@ -67,6 +67,15 @@ Validation errors (400) add `"errors": { "field": "message" }`. Conflicts (dupli
 | GET | `/health` | `{ "status": "UP", "service": "krikbuzz-ml" }` |
 | GET | `/models` | Model registry, each with `trained` and `evaluated` flags |
 
-## External: CricketData (Stage 5)
+## Admin: CricketData integration
 
-See TECHNICAL_DECISIONS TD-6 and docs/STAGE0_REPORT.md §5.
+| Method | Path | Notes |
+|---|---|---|
+| GET | `/api/v1/admin/integrations/cricketdata` | `{configured, pollingEnabled, baseUrl, dailyLimit, automaticBudget, usageToday{date, requestsMade, providerHitsToday, providerHitsLimit}}` |
+| POST | `/api/v1/admin/integrations/cricketdata/sync` | fetch `/currentMatches` now → `{received, created, updated, skipped}` · 503 not configured · 429 budget used · 502 provider error |
+
+## External: CricketData
+
+Base `https://api.cricapi.com/v1`, key as `apikey` query parameter. Used: `GET /currentMatches?offset=0`, `GET /match_info?id=`.
+Envelope `{status, reason?, data, info{hitsToday, hitsLimit, …}}`. Free plan: 100 hits/day.
+Sources and confidence: docs/STAGE0_REPORT.md §5.

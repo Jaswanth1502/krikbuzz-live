@@ -1,0 +1,129 @@
+package com.krikbuzz.integration.cricket;
+
+import com.krikbuzz.match.Match;
+import com.krikbuzz.match.MatchRepository;
+import com.krikbuzz.match.MatchSource;
+import com.krikbuzz.match.MatchStatus;
+import com.krikbuzz.team.Team;
+import com.krikbuzz.team.TeamRepository;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.util.Arrays;
+import java.util.List;
+import java.util.Locale;
+import java.util.stream.Collectors;
+
+/**
+ * Maps provider matches onto our Match/Team rows using (external_source, external_id). Idempotent: re-importing
+ * the same snapshot changes nothing. Publishes {@link ProviderSnapshotReceived} for the event pipeline.
+ */
+@Service
+public class ProviderMatchImporter {
+
+    private static final Logger log = LoggerFactory.getLogger(ProviderMatchImporter.class);
+
+    private final MatchRepository matches;
+    private final TeamRepository teams;
+    private final ApplicationEventPublisher events;
+
+    public ProviderMatchImporter(MatchRepository matches, TeamRepository teams, ApplicationEventPublisher events) {
+        this.matches = matches;
+        this.teams = teams;
+        this.events = events;
+    }
+
+    public record ImportResult(int received, int created, int updated, int skipped) {
+    }
+
+    @Transactional
+    public ImportResult importAll(List<ProviderMatch> provided) {
+        int created = 0, updated = 0, skipped = 0;
+        for (ProviderMatch pm : provided) {
+            switch (importOne(pm)) {
+                case CREATED -> created++;
+                case UPDATED -> updated++;
+                case UNCHANGED -> { }
+                case SKIPPED -> skipped++;
+            }
+        }
+        return new ImportResult(provided.size(), created, updated, skipped);
+    }
+
+    enum Outcome { CREATED, UPDATED, UNCHANGED, SKIPPED }
+
+    Outcome importOne(ProviderMatch pm) {
+        if (pm.teams().size() != 2 || pm.teams().get(0).equalsIgnoreCase(pm.teams().get(1))) {
+            log.info("Skipping {} match {}: expected two distinct teams, got {}", pm.provider(), pm.externalId(), pm.teams());
+            return Outcome.SKIPPED;
+        }
+        MatchSource source = MatchSource.valueOf(pm.provider());
+        Match m = matches.findBySourceAndExternalId(source, pm.externalId()).orElse(null);
+        boolean isNew = m == null;
+        if (isNew) {
+            m = new Match();
+            m.setSource(source);
+            m.setExternalId(pm.externalId());
+            m.setHomeTeam(team(pm.provider(), pm.teams().get(0)));
+            m.setAwayTeam(team(pm.provider(), pm.teams().get(1)));
+            m.setFormat(pm.format());
+        }
+        boolean changed = isNew;
+        changed |= set(m.getVenue(), pm.venue(), m::setVenue);
+        if (pm.startTime() != null && !pm.startTime().equals(m.getScheduledStart())) {
+            m.setScheduledStart(pm.startTime());
+            changed = true;
+        }
+        MatchStatus status = status(pm, m.getStatus());
+        if (status != m.getStatus()) {
+            m.setStatus(status);
+            changed = true;
+        }
+        if (status == MatchStatus.COMPLETED) changed |= set(m.getResultText(), pm.statusText(), m::setResultText);
+        m = matches.save(m);
+        events.publishEvent(new ProviderSnapshotReceived(m.getId(), pm));
+        return isNew ? Outcome.CREATED : changed ? Outcome.UPDATED : Outcome.UNCHANGED;
+    }
+
+    /** Only explicit provider flags move a match to LIVE or COMPLETED; otherwise the current status is kept. */
+    static MatchStatus status(ProviderMatch pm, MatchStatus current) {
+        if (Boolean.TRUE.equals(pm.ended())) return MatchStatus.COMPLETED;
+        if (Boolean.TRUE.equals(pm.started())) return MatchStatus.LIVE;
+        if (pm.started() == null && !pm.scores().isEmpty() && current == MatchStatus.SCHEDULED) return MatchStatus.LIVE;
+        return current;
+    }
+
+    private Team team(String provider, String name) {
+        String key = name.trim().toLowerCase(Locale.ROOT);
+        return teams.findByExternalSourceAndExternalId(provider, key).orElseGet(() -> {
+            Team t = new Team();
+            t.setName(name.trim());
+            t.setShortName(shortName(name));
+            t.setExternalSource(provider);
+            t.setExternalId(key);
+            return teams.save(t);
+        });
+    }
+
+    /** "Royal Challengers Bengaluru" -> "RCB"; single words -> first 3 letters. */
+    static String shortName(String name) {
+        String[] words = name.trim().split("\\s+");
+        String code = words.length > 1
+                ? Arrays.stream(words).filter(w -> !w.isEmpty() && Character.isLetterOrDigit(w.charAt(0)))
+                    .map(w -> String.valueOf(w.charAt(0))).collect(Collectors.joining())
+                : words[0].replaceAll("[^A-Za-z0-9]", "");
+        code = code.toUpperCase(Locale.ROOT);
+        if (words.length == 1) code = code.substring(0, Math.min(3, code.length()));
+        if (code.length() < 2) code = (code + "XX").substring(0, 2);
+        return code.substring(0, Math.min(10, code.length()));
+    }
+
+    private static boolean set(String current, String next, java.util.function.Consumer<String> setter) {
+        if (next == null || next.equals(current)) return false;
+        setter.accept(next);
+        return true;
+    }
+}

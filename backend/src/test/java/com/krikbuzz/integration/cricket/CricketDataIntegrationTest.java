@@ -1,0 +1,210 @@
+package com.krikbuzz.integration.cricket;
+
+import com.krikbuzz.match.Match;
+import com.krikbuzz.match.MatchRepository;
+import com.krikbuzz.match.MatchSource;
+import com.krikbuzz.match.MatchStatus;
+import com.krikbuzz.support.TestUsers;
+import com.krikbuzz.user.Role;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.web.servlet.MockMvc;
+
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.util.Map;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+/**
+ * Exercises the real client, retry, quota, cache, normalizer and importer against a local stub server.
+ * No request ever leaves the machine and no real API key is used.
+ */
+@SpringBootTest
+@AutoConfigureMockMvc
+class CricketDataIntegrationTest {
+
+    static final StubHttpServer STUB;
+    static final String TEST_KEY = "test-key-not-real";
+
+    static {
+        try {
+            STUB = new StubHttpServer();
+        } catch (IOException e) {
+            throw new ExceptionInInitializerError(e);
+        }
+    }
+
+    @DynamicPropertySource
+    static void props(DynamicPropertyRegistry r) {
+        r.add("krikbuzz.cricketdata.base-url", STUB::baseUrl);
+        r.add("krikbuzz.cricketdata.api-key", () -> TEST_KEY);
+        r.add("krikbuzz.cricketdata.read-timeout", () -> "300ms");
+        r.add("krikbuzz.cricketdata.retry-backoff", () -> "10ms");
+        r.add("krikbuzz.cricketdata.max-retries", () -> "2");
+    }
+
+    @AfterAll
+    static void stop() {
+        STUB.close();
+    }
+
+    @Autowired CricketDataClient client;
+    @Autowired CricketDataProvider provider;
+    @Autowired CricketDataSyncService sync;
+    @Autowired ApiUsageService usage;
+    @Autowired MatchRepository matches;
+    @Autowired JdbcTemplate jdbc;
+    @Autowired MockMvc mvc;
+    @Autowired TestUsers testUsers;
+
+    @BeforeEach
+    void reset() {
+        STUB.reset();
+        provider.clearCache();
+        jdbc.update("DELETE FROM api_usage");
+        jdbc.update("DELETE FROM matches WHERE source = 'CRICKETDATA'");
+        jdbc.update("DELETE FROM teams WHERE external_source = 'CRICKETDATA'");
+    }
+
+    @Test
+    void fetchesNormalizesAndRecordsUsage() throws Exception {
+        STUB.enqueue(200, fixture());
+        var list = provider.currentMatches(CricketProvider.RequestPriority.AUTOMATIC);
+
+        assertThat(list).hasSize(2);
+        ProviderMatch live = list.get(0);
+        assertThat(live.provider()).isEqualTo("CRICKETDATA");
+        assertThat(live.teams()).containsExactly("Test Alpha", "Test Beta");
+        assertThat(live.scores().get(1).runs()).isEqualTo(141);
+        assertThat(list.get(1).scores().get(1).legalBalls()).isEqualTo(47 * 6 + 3);
+        assertThat(STUB.requests()).singleElement().satisfies(uri -> {
+            assertThat(uri).startsWith("/v1/currentMatches?");
+            assertThat(uri).contains("apikey=" + TEST_KEY).contains("offset=0");
+        });
+        var today = usage.today("CRICKETDATA");
+        assertThat(today.requestsMade()).isEqualTo(1);
+        assertThat(today.providerHitsToday()).isEqualTo(7);
+        assertThat(today.providerHitsLimit()).isEqualTo(100);
+    }
+
+    @Test
+    void cacheServesRepeatCallsWithoutNewRequests() throws Exception {
+        STUB.enqueue(200, fixture());
+        provider.currentMatches(CricketProvider.RequestPriority.AUTOMATIC);
+        provider.currentMatches(CricketProvider.RequestPriority.AUTOMATIC);
+        provider.match("11111111-aaaa-4bbb-8ccc-000000000001", CricketProvider.RequestPriority.AUTOMATIC);
+        assertThat(STUB.requests()).hasSize(1);
+    }
+
+    @Test
+    void invalidKeyFailsFastWithoutRetry() {
+        STUB.enqueue(200, "{\"status\":\"failure\",\"reason\":\"Invalid API Key\"}");
+        assertThatThrownBy(() -> client.get("currentMatches", Map.of(), 100))
+                .isInstanceOfSatisfying(CricketDataException.class,
+                        e -> assertThat(e.kind()).isEqualTo(CricketDataException.Kind.AUTH_FAILED))
+                .hasMessageNotContaining(TEST_KEY);
+        assertThat(STUB.requests()).hasSize(1);
+    }
+
+    @Test
+    void retriesTransientServerErrors() throws Exception {
+        STUB.enqueue(503, "{}");
+        STUB.enqueue(500, "{}");
+        STUB.enqueue(200, fixture());
+        assertThat(client.get("currentMatches", Map.of(), 100).data().size()).isEqualTo(2);
+        assertThat(STUB.requests()).hasSize(3);
+        assertThat(usage.today("CRICKETDATA").requestsMade()).isEqualTo(3); // every attempt counts against quota
+    }
+
+    @Test
+    void timeoutsAreRetriedThenReported() {
+        for (int i = 0; i < 3; i++) STUB.enqueueDelayed(200, "{\"status\":\"success\",\"data\":[]}", 1000);
+        assertThatThrownBy(() -> client.get("currentMatches", Map.of(), 100))
+                .isInstanceOfSatisfying(CricketDataException.class,
+                        e -> assertThat(e.kind()).isEqualTo(CricketDataException.Kind.TRANSIENT))
+                .hasMessageNotContaining(TEST_KEY);
+        assertThat(STUB.requests()).hasSize(3);
+    }
+
+    @Test
+    void http429IsNotRetried() {
+        STUB.enqueue(429, "{}");
+        assertThatThrownBy(() -> client.get("currentMatches", Map.of(), 100))
+                .isInstanceOfSatisfying(CricketDataException.class,
+                        e -> assertThat(e.kind()).isEqualTo(CricketDataException.Kind.RATE_LIMITED));
+        assertThat(STUB.requests()).hasSize(1);
+    }
+
+    @Test
+    void exhaustedBudgetMakesNoRequest() throws Exception {
+        STUB.enqueue(200, fixture());
+        client.get("currentMatches", Map.of(), 1);
+        assertThatThrownBy(() -> client.get("currentMatches", Map.of(), 1))
+                .isInstanceOfSatisfying(CricketDataException.class,
+                        e -> assertThat(e.kind()).isEqualTo(CricketDataException.Kind.QUOTA_EXHAUSTED));
+        assertThat(STUB.requests()).hasSize(1);
+    }
+
+    @Test
+    void importIsIdempotentAndMapsExternalIds() throws Exception {
+        STUB.enqueue(200, fixture());
+        var first = sync.syncCurrentMatches(CricketProvider.RequestPriority.MANUAL);
+        assertThat(first.created()).isEqualTo(2);
+
+        provider.clearCache();
+        STUB.enqueue(200, fixture());
+        var second = sync.syncCurrentMatches(CricketProvider.RequestPriority.MANUAL);
+        assertThat(second.created()).isZero();
+        assertThat(second.updated()).isZero();
+
+        Match live = matches.findBySourceAndExternalId(MatchSource.CRICKETDATA, "11111111-aaaa-4bbb-8ccc-000000000001")
+                .orElseThrow();
+        assertThat(live.getStatus()).isEqualTo(MatchStatus.LIVE);
+        Match done = matches.findBySourceAndExternalId(MatchSource.CRICKETDATA, "11111111-aaaa-4bbb-8ccc-000000000002")
+                .orElseThrow();
+        assertThat(done.getStatus()).isEqualTo(MatchStatus.COMPLETED);
+        assertThat(done.getResultText()).isEqualTo("Fixture Gamma won by 5 wickets");
+        assertThat(jdbc.queryForObject(
+                "SELECT count(*) FROM teams WHERE external_source = 'CRICKETDATA'", Integer.class)).isEqualTo(4);
+    }
+
+    @Test
+    void adminEndpointsShowStatusAndSync() throws Exception {
+        String admin = testUsers.bearer(Role.ADMIN);
+        mvc.perform(get("/api/v1/admin/integrations/cricketdata").header("Authorization", admin))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.configured").value(true))
+                .andExpect(jsonPath("$.dailyLimit").value(100))
+                .andExpect(jsonPath("$.automaticBudget").value(90));
+        STUB.enqueue(200, fixture());
+        mvc.perform(post("/api/v1/admin/integrations/cricketdata/sync").header("Authorization", admin))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.received").value(2));
+        mvc.perform(post("/api/v1/admin/integrations/cricketdata/sync")
+                        .header("Authorization", testUsers.bearer(Role.USER)))
+                .andExpect(status().isForbidden());
+        // imported matches are visible through the normal public API, labelled with their source
+        mvc.perform(get("/api/v1/matches?source=CRICKETDATA"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[0].source").value("CRICKETDATA"));
+    }
+
+    private static String fixture() throws IOException {
+        try (var in = CricketDataIntegrationTest.class.getResourceAsStream("/cricketdata/current-matches.json")) {
+            return new String(in.readAllBytes(), StandardCharsets.UTF_8);
+        }
+    }
+}

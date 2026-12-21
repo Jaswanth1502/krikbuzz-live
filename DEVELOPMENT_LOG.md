@@ -40,3 +40,13 @@
 - Bug found and fixed: deleting a team that still had players failed with a Hibernate TransientObjectException (500).
   Team deletion is now refused with 409 while players or matches reference it.
 - Result: 37 backend tests pass.
+
+## 2026-12-21 — Stage 5
+- `integration.cricket`: `CricketDataClient` (RestClient, timeouts, retry/backoff, envelope parsing, error kinds),
+  `ApiUsageService` (atomic `INSERT … ON CONFLICT … WHERE count < limit RETURNING`), `TtlCache`, `CricketDataNormalizer`,
+  `CricketDataProvider` (`/currentMatches`, `/match_info`), `ProviderMatchImporter` (external ID mapping, idempotent),
+  `CricketDataSyncService` (scheduled poller, off by default), admin status/sync endpoints.
+- `ProviderSnapshotReceived` application event is published per imported match; Stage 7 turns it into `SCORE_SNAPSHOT` MatchEvents.
+- Bug found in the test harness and fixed: the stub server was single-threaded, so a slow reply blocked retries and leaked
+  queued requests into the next test. It now uses a thread per request.
+- Result: 53 backend tests pass. Live check not possible (no key; `api.cricapi.com` refused by the workspace proxy).

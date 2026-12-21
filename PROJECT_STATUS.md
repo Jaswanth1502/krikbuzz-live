@@ -9,8 +9,9 @@ _Last updated: 2026-12-21_
 | 2 | Backend foundation and database | ✅ Done |
 | 3 | Authentication and authorization | ✅ Done |
 | 4 | Teams, players and match management | ✅ Done |
-| 5 | CricketData integration | ⏳ Next |
-| 6–16 | See ARCHITECTURE.md §Stages | Not started |
+| 5 | CricketData integration | ✅ Done offline · ⚠️ live check blocked (no API key, host not allowed) |
+| 6 | Demo simulator | ⏳ Next |
+| 7–16 | See ARCHITECTURE.md §Stages | Not started |
 
 ## Stage 1 acceptance (verified 2026-12-21)
 
@@ -60,10 +61,30 @@ _Last updated: 2026-12-21_
 | Match list filters by status (multi) and source | ✅ |
 | Backend `./mvnw verify` | ✅ 37 tests, 0 failures |
 
+## Stage 5 acceptance (verified 2026-12-21, offline)
+
+| Check | Result |
+|---|---|
+| Configurable adapter (`CricketProvider` → `CricketDataProvider`), disabled without `CRICKETDATA_API_KEY` | ✅ |
+| Timeouts (connect 3s, read 8s) and retries with backoff for timeouts/5xx only | ✅ stub-server tests |
+| Invalid key and HTTP 429 are not retried | ✅ |
+| Daily budget persisted in `api_usage` with atomic SQL reservation; automatic polling keeps 10 calls in reserve | ✅ |
+| Provider `hitsToday/hitsLimit` recorded | ✅ |
+| One central poller + TTL cache: requests do not scale with users | ✅ cache test |
+| Normalization to `ProviderMatch`; missing fields stay null; status changes only on provider evidence | ✅ unit tests |
+| External ID mapping and idempotent import of teams and matches (`source=CRICKETDATA`) | ✅ |
+| API key never appears in errors or logs | ✅ asserted in tests |
+| Admin status + manual sync endpoints | ✅ |
+| **Live call against api.cricapi.com** | ❌ not possible yet: no key, and the host is blocked by this workspace's network policy |
+| Backend `./mvnw verify` | ✅ 53 tests, 0 failures |
+
+Test fixtures are synthetic, shaped after the published schema, and labelled as such (`src/test/resources/cricketdata/README.md`).
+
 ## Pending / blockers
 
 - **GitHub repository not chosen yet.** Code lives in a temporary container plus a backup in project files.
-- CricketData account + API key (Stage 5). The host `api.cricapi.com` must be allowed in the environment network settings.
+- CricketData account + API key (Stage 5 live verification). The host `api.cricapi.com` must also be allowed in this workspace's network settings.
+- Ball-by-ball endpoint path still unverified; real matches use score snapshots until it is confirmed.
 - Gemini API key (Stage 11).
 
 ## Known bugs

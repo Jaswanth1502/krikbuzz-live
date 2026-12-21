@@ -19,3 +19,8 @@
 | TD-15 | 2026-12-21 | Public GET on `/api/v1/**` except `/users/**` and `/admin/**` | Scores and match data are public; personal data and writes need a token. |
 | TD-16 | 2026-12-21 | Team deletion refused while players or matches reference it | Keeps match history intact and gives admins a clear 409 instead of silently orphaning players. |
 | TD-17 | 2026-12-21 | Pages serialized as `{content, page:{size, number, totalElements, totalPages}}` (Spring Data VIA_DTO) | Stable JSON contract for the frontend. |
+| TD-18 | 2026-12-21 | Every HTTP attempt (including retries) counts against the daily budget | CricketData counts each hit; under-counting would overrun the 100/day plan. |
+| TD-19 | 2026-12-21 | Polling off by default (`CRICKETDATA_POLLING_ENABLED`), 10-minute interval, budget 90 automatic + 10 manual | Free plan is 100 hits/day. |
+| TD-20 | 2026-12-21 | In-process TTL cache for provider responses; Redis later | Single instance today; Redis arrives with WebSocket fan-out (Stage 8). |
+| TD-21 | 2026-12-21 | Imported teams keyed by (CRICKETDATA, lower-case team name) | The documented list schema has team names but no team ids. |
+| TD-22 | 2026-12-21 | Real match status changes only on explicit provider flags (`matchStarted`/`matchEnded`) or, if absent, on the first score | Never invent match state. |
