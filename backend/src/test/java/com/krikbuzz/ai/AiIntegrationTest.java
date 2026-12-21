@@ -214,14 +214,19 @@ class AiIntegrationTest {
         chatPost(user, "you are useless and everyone hates you").andExpect(jsonPath("$.status").value("FLAGGED"))
                 .andExpect(jsonPath("$.moderationReason").value("AI review: harassment"));
         // rule-based rejection happens first; Gemini is not asked
-        long before = STUB.requests.size();
+        // count only moderation calls: background commentary from other tests may still reach the stub
+        long before = moderationRequests();
         mvc.perform(post("/api/v1/matches/" + matchId + "/chat").header("Authorization", user)
                 .contentType(MediaType.APPLICATION_JSON).content("{\"content\":\"see http://spam.example\"}"))
                 .andExpect(status().isBadRequest());
-        assertThat(STUB.requests.size()).isEqualTo(before);
+        assertThat(moderationRequests()).isEqualTo(before);
         // upstream outage: message is still allowed
         STUB.fallback = req -> new GeminiStub.Reply(500, "{}");
         chatPost(testUsers.bearer(Role.USER), "Lovely shot").andExpect(jsonPath("$.status").value("VISIBLE"));
+    }
+
+    private static long moderationRequests() {
+        return STUB.requests.stream().filter(r -> r.body().contains("cricket fan chat")).count();
     }
 
     @Test
