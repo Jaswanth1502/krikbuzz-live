@@ -120,6 +120,17 @@ class CricketDataIntegrationTest {
     }
 
     @Test
+    void invalidSubscriptionAsReturnedLiveIsAuthFailure() {
+        // Shape observed from the live API on 2026-12-21 with a dummy key (HTTP 200, key echoed back).
+        STUB.enqueue(200, "{\"apikey\":\"" + TEST_KEY + "\",\"status\":\"failure\",\"reason\":\"Subscription invalid\"}");
+        assertThatThrownBy(() -> client.get("currentMatches", Map.of(), 100))
+                .isInstanceOfSatisfying(CricketDataException.class,
+                        e -> assertThat(e.kind()).isEqualTo(CricketDataException.Kind.AUTH_FAILED))
+                .hasMessageNotContaining(TEST_KEY);
+        assertThat(STUB.requests()).hasSize(1);
+    }
+
+    @Test
     void retriesTransientServerErrors() throws Exception {
         STUB.enqueue(503, "{}");
         STUB.enqueue(500, "{}");

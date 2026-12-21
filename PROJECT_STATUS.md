@@ -9,7 +9,7 @@ _Last updated: 2026-12-21_
 | 2 | Backend foundation and database | ✅ Done |
 | 3 | Authentication and authorization | ✅ Done |
 | 4 | Teams, players and match management | ✅ Done |
-| 5 | CricketData integration | ✅ Done offline · ⚠️ live check blocked (no API key, host not allowed) |
+| 5 | CricketData integration | ✅ Done · ⚠️ live data check waits for an API key |
 | 6 | Demo simulator | ⏳ Next |
 | 7–16 | See ARCHITECTURE.md §Stages | Not started |
 
@@ -75,15 +75,16 @@ _Last updated: 2026-12-21_
 | External ID mapping and idempotent import of teams and matches (`source=CRICKETDATA`) | ✅ |
 | API key never appears in errors or logs | ✅ asserted in tests |
 | Admin status + manual sync endpoints | ✅ |
-| **Live call against api.cricapi.com** | ❌ not possible yet: no key, and the host is blocked by this workspace's network policy |
-| Backend `./mvnw verify` | ✅ 53 tests, 0 failures |
+| Base URL + envelope against live api.cricapi.com | ✅ reachable; a dummy key returns HTTP 200 `{status:"failure", reason:"Subscription invalid"}`, now classified as AUTH_FAILED |
+| **Live data with a real key** | ❌ waiting for CricketData registration |
+| Backend `./mvnw verify` | ✅ 54 tests, 0 failures |
 
 Test fixtures are synthetic, shaped after the published schema, and labelled as such (`src/test/resources/cricketdata/README.md`).
 
 ## Pending / blockers
 
 - **GitHub repository not chosen yet.** Code lives in a temporary container plus a backup in project files.
-- CricketData account + API key (Stage 5 live verification). The host `api.cricapi.com` must also be allowed in this workspace's network settings.
+- CricketData account + API key (Stage 5 live verification).
 - Ball-by-ball endpoint path still unverified; real matches use score snapshots until it is confirmed.
 - Gemini API key (Stage 11).
 

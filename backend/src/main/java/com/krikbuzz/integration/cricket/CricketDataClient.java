@@ -114,9 +114,11 @@ public class CricketDataClient {
         String status = root.path("status").asText("");
         if (!"success".equalsIgnoreCase(status)) {
             String reason = root.path("reason").asText("unknown reason");
-            CricketDataException.Kind kind = reason.toLowerCase().contains("api key")
+            String r = reason.toLowerCase();
+            // Observed live (2026-12-21): a bad key returns HTTP 200 with reason "Subscription invalid".
+            CricketDataException.Kind kind = r.contains("api key") || r.contains("subscription") || r.contains("apikey")
                     ? CricketDataException.Kind.AUTH_FAILED
-                    : reason.toLowerCase().contains("limit") ? CricketDataException.Kind.RATE_LIMITED
+                    : r.contains("limit") ? CricketDataException.Kind.RATE_LIMITED
                     : CricketDataException.Kind.PROVIDER_ERROR;
             throw new CricketDataException(kind, "CricketData failure: " + reason);
         }

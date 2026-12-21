@@ -50,3 +50,4 @@
 - Bug found in the test harness and fixed: the stub server was single-threaded, so a slow reply blocked retries and leaked
   queued requests into the next test. It now uses a thread per request.
 - Result: 53 backend tests pass. Live check not possible (no key; `api.cricapi.com` refused by the workspace proxy).
+- Live probe after the host was allowed: base URL confirmed; a bad key gives HTTP 200 + `reason: "Subscription invalid"` and echoes the key, so the client now treats "subscription" as an auth failure and never copies the body into errors. 54 tests pass.
