@@ -34,3 +34,6 @@
 | TD-30 | 2026-12-21 | `deliveries.extras_runs` includes the 1-run wide/no-ball penalty | `runs_batter + extras_runs` sums to the innings total. |
 | TD-31 | 2026-12-21 | Spring simple broker; Redis Pub/Sub relay only when `REALTIME_REDIS_RELAY=true` | Brief: Redis only where needed for cross-instance distribution. |
 | TD-32 | 2026-12-21 | Clients use sequence numbers for gap detection and REST replay for recovery | No server-side per-client buffers; works across reconnects and instances. |
+| TD-33 | 2026-12-21 | Points: winner 10, top scorer 25, top wicket-taker 25, first-innings score 30/20/10 within 5/10/20 | Harder calls earn more; simple to explain in the UI. |
+| TD-34 | 2026-12-21 | Ties and unknowable outcomes are VOID and do not count toward accuracy | Fairness; real matches lack player stats on the free plan. |
+| TD-35 | 2026-12-21 | Lock and settle run synchronously in the status-change transaction | A prediction can never slip in after the start, and settlement cannot be half-applied. |

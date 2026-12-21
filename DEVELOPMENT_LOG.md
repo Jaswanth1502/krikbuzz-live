@@ -84,3 +84,10 @@
      thread pool. Fixed with `setPreservePublishOrder(true)`.
   2. Redis listener dispatch was concurrent and reordered messages; now a single dispatch thread.
 - CI gets a Redis service. Result: 95 backend tests pass (ordering tests repeated 3× without failure).
+
+## 2026-12-21 — Stage 9
+- `MatchLifecycle.WentLive/Completed` domain events from the simulator and the CricketData importer.
+- `PredictionService` (submit/upsert, validation, crowd split, history, lock on live, settle on completion).
+- `PredictionScoring` pure rules; `LeaderboardService` with `INSERT … ON CONFLICT` upserts and `RANK()` ranking.
+- Importer now records the winner of completed real matches when the status text starts with "<team> won".
+- Result: 101 backend tests pass.

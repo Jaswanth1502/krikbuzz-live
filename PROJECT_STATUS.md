@@ -13,8 +13,9 @@ _Last updated: 2026-12-21_
 | 6 | Demo simulator (includes the pure scoring engine) | ✅ Done |
 | 7 | Scoring engine and event persistence | ✅ Done |
 | 8 | WebSocket real-time system | ✅ Done |
-| 9 | Prediction and leaderboard | ⏳ Next |
-| 10–16 | See ARCHITECTURE.md §Stages | Not started |
+| 9 | Prediction and leaderboard | ✅ Done |
+| 10 | Fan chat | ⏳ Next |
+| 11–16 | See ARCHITECTURE.md §Stages | Not started |
 
 ## Stage 1 acceptance (verified 2026-12-21)
 
@@ -129,6 +130,19 @@ Test fixtures are synthetic, shaped after the published schema, and labelled as 
 | Backend `./mvnw verify` | ✅ 95 tests, 0 failures |
 
 `/topic/matches/{id}/chat` is added with fan chat in Stage 10; AI commentary and win probability messages in Stages 11–12.
+
+## Stage 9 acceptance (verified 2026-12-21)
+
+| Check | Result |
+|---|---|
+| Submit/change predictions (winner, top scorer, top wicket-taker, first-innings score) while SCHEDULED | ✅ |
+| Validation (team in match, player in XI, score 0–600); login required | ✅ |
+| Locking: all OPEN predictions LOCKED in the same transaction the match goes LIVE; later submits 409 | ✅ |
+| Settlement at completion (WON/LOST/VOID + points) in the completion transaction | ✅ |
+| Leaderboards: global, per match, per tournament; atomic upsert; competition ranking; caller's own rank | ✅ |
+| Real matches: winner prediction only; winner taken from "<team> won …" status text, otherwise void | ✅ |
+| Crowd split for match winner, personal history | ✅ |
+| Backend `./mvnw verify` | ✅ 101 tests, 0 failures |
 
 ## Pending / blockers
 

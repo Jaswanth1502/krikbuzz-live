@@ -1,6 +1,7 @@
 package com.krikbuzz.integration.cricket;
 
 import com.krikbuzz.match.Match;
+import com.krikbuzz.match.MatchLifecycle;
 import com.krikbuzz.match.MatchRepository;
 import com.krikbuzz.match.MatchSource;
 import com.krikbuzz.match.MatchStatus;
@@ -72,6 +73,7 @@ public class ProviderMatchImporter {
             m.setFormat(pm.format());
         }
         boolean changed = isNew;
+        MatchStatus previousStatus = m.getStatus();
         changed |= set(m.getVenue(), pm.venue(), m::setVenue);
         if (pm.startTime() != null && !pm.startTime().equals(m.getScheduledStart())) {
             m.setScheduledStart(pm.startTime());
@@ -82,8 +84,17 @@ public class ProviderMatchImporter {
             m.setStatus(status);
             changed = true;
         }
-        if (status == MatchStatus.COMPLETED) changed |= set(m.getResultText(), pm.statusText(), m::setResultText);
+        if (status == MatchStatus.COMPLETED) {
+            changed |= set(m.getResultText(), pm.statusText(), m::setResultText);
+            if (m.getWinner() == null) m.setWinner(winnerFrom(pm.statusText(), m.getHomeTeam(), m.getAwayTeam()));
+        }
+        MatchStatus before = isNew ? null : previousStatus;
         m = matches.save(m);
+        if (status != before && status == MatchStatus.LIVE) events.publishEvent(new MatchLifecycle.WentLive(m.getId()));
+        if (status != before && status == MatchStatus.COMPLETED) {
+            if (before == MatchStatus.SCHEDULED || before == null) events.publishEvent(new MatchLifecycle.WentLive(m.getId()));
+            events.publishEvent(new MatchLifecycle.Completed(m.getId()));
+        }
         events.publishEvent(new ProviderSnapshotReceived(m.getId(), pm));
         return isNew ? Outcome.CREATED : changed ? Outcome.UPDATED : Outcome.UNCHANGED;
     }
@@ -94,6 +105,16 @@ public class ProviderMatchImporter {
         if (Boolean.TRUE.equals(pm.started())) return MatchStatus.LIVE;
         if (pm.started() == null && !pm.scores().isEmpty() && current == MatchStatus.SCHEDULED) return MatchStatus.LIVE;
         return current;
+    }
+
+    /** "India won by 5 wickets" -> India. Only an exact "<team name> won" prefix counts; otherwise unknown (null). */
+    static Team winnerFrom(String statusText, Team home, Team away) {
+        if (statusText == null) return null;
+        String s = statusText.trim().toLowerCase(Locale.ROOT);
+        for (Team t : List.of(home, away)) {
+            if (s.startsWith(t.getName().toLowerCase(Locale.ROOT) + " won")) return t;
+        }
+        return null;
     }
 
     private Team team(String provider, String name) {

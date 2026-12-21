@@ -189,6 +189,8 @@ class CricketDataIntegrationTest {
                 .orElseThrow();
         assertThat(done.getStatus()).isEqualTo(MatchStatus.COMPLETED);
         assertThat(done.getResultText()).isEqualTo("Fixture Gamma won by 5 wickets");
+        assertThat(jdbc.queryForObject("SELECT t.name FROM matches m JOIN teams t ON t.id = m.winner_team_id WHERE m.id = ?",
+                String.class, done.getId())).isEqualTo("Fixture Gamma");
         assertThat(jdbc.queryForObject(
                 "SELECT count(*) FROM teams WHERE external_source = 'CRICKETDATA'", Integer.class)).isEqualTo(4);
 

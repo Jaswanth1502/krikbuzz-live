@@ -8,6 +8,7 @@ import com.krikbuzz.match.MatchDtos.MatchRequest;
 import com.krikbuzz.match.MatchEventStore;
 import com.krikbuzz.match.MatchEventType;
 import com.krikbuzz.match.MatchFormat;
+import com.krikbuzz.match.MatchLifecycle;
 import com.krikbuzz.match.MatchRepository;
 import com.krikbuzz.match.MatchService;
 import com.krikbuzz.match.MatchSource;
@@ -23,6 +24,7 @@ import com.krikbuzz.simulator.SimulatorDtos.DemoTeamsResponse;
 import com.krikbuzz.simulator.SimulatorDtos.StepResult;
 import com.krikbuzz.team.Team;
 import com.krikbuzz.team.TeamRepository;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -45,15 +47,18 @@ public class SimulatorService {
     private final TeamRepository teams;
     private final SimulatorConfigRepository configs;
     private final MatchEventStore store;
+    private final ApplicationEventPublisher publisher;
 
     public SimulatorService(MatchService matchService, MatchRepository matches, PlayerRepository players,
-                            TeamRepository teams, SimulatorConfigRepository configs, MatchEventStore store) {
+                            TeamRepository teams, SimulatorConfigRepository configs, MatchEventStore store,
+                            ApplicationEventPublisher publisher) {
         this.matchService = matchService;
         this.matches = matches;
         this.players = players;
         this.teams = teams;
         this.configs = configs;
         this.store = store;
+        this.publisher = publisher;
     }
 
     @Transactional
@@ -97,6 +102,7 @@ public class SimulatorService {
         if (m.getStatus() != MatchStatus.SCHEDULED) throw new ConflictException("Match is already " + m.getStatus());
         m.setStatus(MatchStatus.LIVE);
         matches.flush(); // optimistic version check: two concurrent starts cannot both succeed
+        publisher.publishEvent(new MatchLifecycle.WentLive(matchId));
     }
 
     @Transactional
@@ -142,6 +148,7 @@ public class SimulatorService {
             complete(m, state);
             seq = store.appendControl(m, MatchSource.SIMULATED, MatchEventType.MATCH_COMPLETED,
                     resultPayload(m, state));
+            publisher.publishEvent(new MatchLifecycle.Completed(matchId));
         }
         return new StepResult(matchId, applied, seq, state.phase.name(), state.phase == MatchScoreState.Phase.COMPLETED);
     }
