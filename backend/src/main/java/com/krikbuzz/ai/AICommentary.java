@@ -34,6 +34,12 @@ public class AICommentary extends BaseEntity {
     @Column(name = "model", nullable = false, length = 100)
     private String model;
 
+    @Column(name = "innings_number")
+    private Short inningsNumber;
+
+    @Column(name = "event_sequence")
+    private Long eventSequence;
+
     public AICommentary() {
     }
 
@@ -75,5 +81,21 @@ public class AICommentary extends BaseEntity {
 
     public void setModel(String model) {
         this.model = model;
+    }
+
+    public Short getInningsNumber() {
+        return inningsNumber;
+    }
+
+    public void setInningsNumber(Short inningsNumber) {
+        this.inningsNumber = inningsNumber;
+    }
+
+    public Long getEventSequence() {
+        return eventSequence;
+    }
+
+    public void setEventSequence(Long eventSequence) {
+        this.eventSequence = eventSequence;
     }
 }

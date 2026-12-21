@@ -31,6 +31,9 @@ public class AIConversation extends BaseEntity {
     @Column(name = "model", length = 100)
     private String model;
 
+    @Column(name = "context_sequence")
+    private Long contextSequence;
+
     public AIConversation() {
     }
 
@@ -72,5 +75,13 @@ public class AIConversation extends BaseEntity {
 
     public void setModel(String model) {
         this.model = model;
+    }
+
+    public Long getContextSequence() {
+        return contextSequence;
+    }
+
+    public void setContextSequence(Long contextSequence) {
+        this.contextSequence = contextSequence;
     }
 }

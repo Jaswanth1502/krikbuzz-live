@@ -87,7 +87,22 @@ Delivery payload: `{kind:"DELIVERY", bowlerId, strikerId, nonStrikerId, batRuns,
 | GET | `/api/v1/admin/chat/flagged` | ADMIN | flagged messages with reasons |
 | POST | `/api/v1/admin/chat/messages/{id}/hide` · `/approve` | ADMIN | `{reason?}` |
 
-`ChatMessageView`: `{id, matchId, userId, username, displayName, content, status, createdAt}`
+`ChatMessageView`: `{id, matchId, userId, username, displayName, content, status, moderationReason, createdAt}`
+
+## AI (Gemini)
+
+Optional. Without `GEMINI_API_KEY` these return 503 with `aiError: NOT_CONFIGURED`. Answers use only stored match data.
+
+| Method | Path | Auth | Notes |
+|---|---|---|---|
+| GET | `/api/v1/ai/status` | public | `{configured, model, commentaryEnabled, moderationEnabled}` |
+| POST | `/api/v1/matches/{id}/ask` | user | `{question}` (≤ 500) → `{answer, model, contextSequence, simulated}`; 10 per user per minute |
+| GET | `/api/v1/matches/{id}/ai/commentary?limit=30` | public | latest BALL / OVER / INNINGS_SUMMARY items, newest first |
+| GET | `/api/v1/matches/{id}/ai/summary/{innings}` | public read; user to generate | 409 innings not finished · 404 not generated yet (anonymous) |
+| POST | `/api/v1/matches/{id}/ai/insights` | user | reused until 12 more events have happened |
+
+`CommentaryView`: `{id, type, content, eventSequence, inningsNumber, model, createdAt}`.
+Errors carry `aiError`: `NOT_CONFIGURED` 503 · `USER_LIMIT`/`RATE_LIMITED` 429 · `BLOCKED` 422 · `AUTH_FAILED`/`TRANSIENT`/`BAD_RESPONSE` 502.
 
 ## WebSocket (STOMP)
 
@@ -97,6 +112,7 @@ Endpoint: `ws://<host>/ws` (STOMP 1.2, heartbeats 10s). No login needed to subsc
 |---|---|
 | `/topic/matches/{id}` | `LiveMessage {matchId, sequence, type, payload, score}` for every committed event |
 | `/topic/matches/{id}/chat` | `ChatEvent {kind: MESSAGE\|REMOVED, message, removedId}` |
+| `/topic/matches/{id}/ai` | `CommentaryView` for AI commentary on key moments (when enabled) |
 | `/user/queue/errors` | `{error}` for your own failed STOMP sends |
 | SEND `/app/matches/{id}/chat` | `{content}`; needs `Authorization: Bearer <jwt>` header on CONNECT |
 

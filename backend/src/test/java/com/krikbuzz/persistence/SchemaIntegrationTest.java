@@ -50,7 +50,7 @@ class SchemaIntegrationTest {
     @Test
     void flywayAppliedAllMigrations() {
         assertThat(flyway.info().pending()).isEmpty();
-        assertThat(flyway.info().current().getVersion().getVersion()).isEqualTo("2");
+        assertThat(flyway.info().current().getVersion().getVersion()).isEqualTo("3");
     }
 
     @Test

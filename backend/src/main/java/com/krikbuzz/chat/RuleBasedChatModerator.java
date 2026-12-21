@@ -14,6 +14,7 @@ import java.util.regex.Pattern;
  * silently deleting it.
  */
 @Component
+@org.springframework.core.annotation.Order(0)
 public class RuleBasedChatModerator implements ChatModerator {
 
     private static final Pattern LINK = Pattern.compile("(?i)(https?://|www\\.|\\b[a-z0-9-]+\\.(com|net|org|io|xyz|ru|in)\\b)");

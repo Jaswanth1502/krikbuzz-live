@@ -7,6 +7,9 @@ Java 21, Node 22+, Python 3.12+, Docker (or local PostgreSQL 16 + Redis 7).
 ```bash
 cp .env.example .env   # set POSTGRES_PASSWORD at minimum
 ```
+Optional: set `GEMINI_API_KEY` to turn on Ask the Match, summaries and insights. Commentary and AI moderation
+have their own switches (`GEMINI_COMMENTARY_ENABLED`, `GEMINI_MODERATION_ENABLED`) because they use quota
+automatically.
 
 ## 2. Infrastructure
 ```bash

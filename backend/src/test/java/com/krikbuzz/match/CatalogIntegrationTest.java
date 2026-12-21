@@ -103,7 +103,7 @@ class CatalogIntegrationTest {
                 .andExpect(jsonPath("$.homeTeam.shortName").value("HOM"))
                 .andExpect(jsonPath("$.tournament.name").value("Demo Cup"));
 
-        mvc.perform(get("/api/v1/matches?status=SCHEDULED&source=SIMULATED"))
+        mvc.perform(get("/api/v1/matches?status=SCHEDULED&source=SIMULATED&sort=id,desc"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.content[?(@.venue == 'Demo Ground')]").exists());
         mvc.perform(get("/api/v1/matches?status=LIVE&source=SIMULATED"))

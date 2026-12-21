@@ -39,3 +39,8 @@
 | TD-35 | 2026-12-21 | Lock and settle run synchronously in the status-change transaction | A prediction can never slip in after the start, and settlement cannot be half-applied. |
 | TD-36 | 2026-12-21 | Chat rate limit is in-process | Per-instance limits are acceptable for chat; move to Redis if abuse appears across instances. |
 | TD-37 | 2026-12-21 | Blocked words FLAG (hidden, admin review) rather than silently drop | Fewer false positives reach users as hard failures; moderators see context. |
+| TD-38 | 2026-12-21 | Call Gemini over REST with `RestClient`, not an SDK | No official Java SDK dependency needed for one endpoint; request shape verified from Google's discovery document. |
+| TD-39 | 2026-12-21 | Default model `gemini-3.8-flash`, overridable with `GEMINI_MODEL` | Listed in the official SDK README; fast and cheap enough for live commentary. |
+| TD-40 | 2026-12-21 | Grounding: the prompt carries a text context built only from stored data, plus a DATA SOURCE label | The model cannot invent current match facts it was not given, and never mistakes a simulation for a real fixture. |
+| TD-41 | 2026-12-21 | AI commentary is best-effort: one worker thread, queue of 8, skip when full | Live scoring must never wait on an LLM. |
+| TD-42 | 2026-12-21 | AI moderation can only FLAG and fails open | A model outage or false positive must not silence the chat; admins make the final call. |

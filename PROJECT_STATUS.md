@@ -15,8 +15,9 @@ _Last updated: 2026-12-21_
 | 8 | WebSocket real-time system | ✅ Done |
 | 9 | Prediction and leaderboard | ✅ Done |
 | 10 | Fan chat | ✅ Done |
-| 11 | Gemini integration | ⏳ Next |
-| 12–16 | See ARCHITECTURE.md §Stages | Not started |
+| 11 | Gemini integration | ✅ Done · ⚠️ live Gemini call waits for an API key |
+| 12 | ML service | ⏳ Next |
+| 13–16 | See ARCHITECTURE.md §Stages | Not started |
 
 ## Stage 1 acceptance (verified 2026-12-21)
 
@@ -167,3 +168,20 @@ Test fixtures are synthetic, shaped after the published schema, and labelled as 
 ## Known bugs
 
 None open.
+
+## Stage 11 acceptance (verified 2026-12-21)
+
+| Check | Result |
+|---|---|
+| Request shape matches Google's published `generateContent` schema (discovery doc rev 20261221) | ✅ `GeminiClientTest` asserts path, `systemInstruction`, `contents`, `generationConfig` |
+| API key only in the `x-goog-api-key` header, never in URL, logs or error messages | ✅ tested |
+| Ask the Match answers only from stored match data (scorecard, names, FOW, recent balls, data source label) | ✅ prompt contents asserted; conversation stored with `contextSequence` and model |
+| Simulated matches are labelled SIMULATED to the model and in the response | ✅ |
+| AI commentary for wickets, boundaries and over ends, after commit, broadcast on `/topic/matches/{id}/ai` | ✅ STOMP test |
+| Innings summary generated once, then served from the database | ✅ |
+| Insights reused until 12 more events | ✅ |
+| AI moderation runs after rules, can only FLAG, fails open, runs outside the DB transaction | ✅ |
+| Upstream errors map to 503 / 429 / 422 / 502 problem responses | ✅ |
+| Without `GEMINI_API_KEY` the app runs and AI endpoints return 503 | ✅ `AiNotConfiguredIntegrationTest` |
+| Full backend suite | ✅ 121 tests (one pre-existing test made order-independent, see log) |
+| Live call to Gemini | ⚠️ not run: no API key. All tests use a local stub that mimics the documented response shape. |

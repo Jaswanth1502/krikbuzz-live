@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.krikbuzz.match.MatchFormat;
 import com.krikbuzz.simulator.SimulatorDtos.CreateSimulationRequest;
 import com.krikbuzz.simulator.SimulatorService;
+import com.krikbuzz.support.StompTestClient;
 import com.krikbuzz.support.TestUsers;
 import com.krikbuzz.user.Role;
 import org.junit.jupiter.api.BeforeEach;

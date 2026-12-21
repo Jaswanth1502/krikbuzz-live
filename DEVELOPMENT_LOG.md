@@ -98,3 +98,17 @@
   admin moderation endpoints.
 - `StompAuthInterceptor`: JWT on STOMP CONNECT; user destinations for per-sender errors.
 - Result: 106 backend tests pass (all chat tests passed on first run).
+
+## 2026-12-21 — Stage 11
+- Checked the Gemini REST API against Google's official discovery document (generativelanguage v1beta, revision
+  20261221) and the official google-genai SDK README for model names. `ai.google.dev` is blocked by the network
+  proxy, so those two official sources were used instead.
+- `ai`: `GeminiClient` (header auth, retry on 5xx/network only, safety/finish-reason handling), `MatchContextBuilder`,
+  `Prompts`, `AiService` (ask, innings summary, insights), `AiCommentaryListener` (after-commit, one worker, drops
+  moments when busy), `GeminiChatModerator`, `AiController`; `AiException` mapped in `GlobalExceptionHandler`.
+- V3 migration: `ai_commentary.innings_number`, `event_sequence` + unique indexes; `ai_conversations.context_sequence`.
+- `ChatService.post` now moderates before opening its transaction so a slow model call never holds a DB connection.
+- `StompTestClient` moved to the shared `support` test package.
+- Fixed: `CatalogIntegrationTest` assumed its match landed on page 1 of a list sorted by a nullable column; it
+  broke once more simulated matches existed. The test now sorts by id.
+- Result: 121 backend tests pass.

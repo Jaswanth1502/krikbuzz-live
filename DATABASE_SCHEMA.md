@@ -9,6 +9,7 @@ PostgreSQL 16, owned by Flyway (`backend/src/main/resources/db/migration`). Hibe
 |---|---|---|
 | V1 | `V1__core_schema.sql` | All core tables below |
 | V2 | `V2__simulator.sql` | `simulator_configs`; adds `BATTER_IN` to `match_events.event_type` |
+| V3 | `V3__ai_commentary_context.sql` | `ai_commentary.innings_number`, `event_sequence` (unique per moment / innings summary); `ai_conversations.context_sequence` |
 
 ## Tables
 

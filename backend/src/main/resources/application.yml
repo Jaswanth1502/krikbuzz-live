@@ -67,3 +67,10 @@ krikbuzz:
     max-messages: 5          # per user per window
     window-seconds: 10
     blocked-words: ${KRIKBUZZ_CHAT_BLOCKED_WORDS:}
+  ai:
+    # Gemini is optional. Without GEMINI_API_KEY every AI endpoint answers 503 and the rest of the app works.
+    api-key: ${GEMINI_API_KEY:}
+    model: ${GEMINI_MODEL:gemini-3.8-flash}
+    commentary-enabled: ${GEMINI_COMMENTARY_ENABLED:false}
+    moderation-enabled: ${GEMINI_MODERATION_ENABLED:false}
+    ask-per-user-per-minute: 10

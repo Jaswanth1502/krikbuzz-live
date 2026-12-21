@@ -1,5 +1,6 @@
 package com.krikbuzz.common;
 
+import com.krikbuzz.ai.AiException;
 import com.krikbuzz.auth.InvalidCredentialsException;
 import com.krikbuzz.match.InvalidMatchException;
 import com.krikbuzz.scoring.ScoringException;
@@ -39,6 +40,20 @@ public class GlobalExceptionHandler {
     @ExceptionHandler({InvalidMatchException.class, ScoringException.class})
     ProblemDetail invalidMatch(RuntimeException ex) {
         return problem(HttpStatus.BAD_REQUEST, ex.getMessage());
+    }
+
+    @ExceptionHandler(AiException.class)
+    ProblemDetail ai(AiException ex) {
+        HttpStatus status = switch (ex.kind()) {
+            case NOT_CONFIGURED -> HttpStatus.SERVICE_UNAVAILABLE;
+            case USER_LIMIT, RATE_LIMITED -> HttpStatus.TOO_MANY_REQUESTS;
+            case BLOCKED -> HttpStatus.UNPROCESSABLE_ENTITY;
+            case AUTH_FAILED, TRANSIENT, BAD_RESPONSE -> HttpStatus.BAD_GATEWAY;
+        };
+        if (status == HttpStatus.BAD_GATEWAY) log.warn("AI upstream failure: {}", ex.getMessage());
+        ProblemDetail pd = problem(status, ex.getMessage());
+        pd.setProperty("aiError", ex.kind().name());
+        return pd;
     }
 
     @ExceptionHandler(ConflictException.class)
