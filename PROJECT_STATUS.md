@@ -8,8 +8,9 @@ _Last updated: 2026-12-21_
 | 1 | Architecture and development environment | ✅ Done |
 | 2 | Backend foundation and database | ✅ Done |
 | 3 | Authentication and authorization | ✅ Done |
-| 4 | Teams, players and match management | ⏳ Next |
-| 5–16 | See ARCHITECTURE.md §Stages | Not started |
+| 4 | Teams, players and match management | ✅ Done |
+| 5 | CricketData integration | ⏳ Next |
+| 6–16 | See ARCHITECTURE.md §Stages | Not started |
 
 ## Stage 1 acceptance (verified 2026-12-21)
 
@@ -44,6 +45,20 @@ _Last updated: 2026-12-21_
 | Tampered JWT rejected | ✅ test |
 | Startup refuses a missing/short `JWT_SECRET` | ✅ unit test + live check |
 | Backend `./mvnw verify` | ✅ 27 tests, 0 failures |
+
+## Stage 4 acceptance (verified 2026-12-21)
+
+| Check | Result |
+|---|---|
+| CRUD for teams, players, tournaments; create/edit/delete for matches | ✅ integration tests |
+| Reads public, writes ADMIN-only (401 anonymous, 403 USER) | ✅ |
+| Format rules: T20=20, ODI=50, TEST unlimited, CUSTOM 1–50 overs | ✅ unit tests |
+| A team cannot play itself; unknown team/tournament → 404 | ✅ |
+| Manually created matches are always SIMULATED; imported matches are read-only | ✅ |
+| Only SCHEDULED matches can be edited or deleted (409 otherwise) | ✅ |
+| Teams with players or matches cannot be deleted (409) | ✅ |
+| Match list filters by status (multi) and source | ✅ |
+| Backend `./mvnw verify` | ✅ 37 tests, 0 failures |
 
 ## Pending / blockers
 

@@ -26,6 +26,30 @@ Base path: `/api/v1`. JSON everywhere.
 
 Access rules: GET `/api/v1/**` is public except `/users/**` and `/admin/**`; all other methods need a token.
 
+## Catalog and matches
+
+Reads are public. Writes need an ADMIN token. Lists are paged: `?page=0&size=20&sort=name,asc`.
+
+| Method | Path | Notes |
+|---|---|---|
+| GET | `/api/v1/teams?q=` | search by name or exact short name |
+| GET | `/api/v1/teams/{id}` | `TeamResponse {id, name, shortName, country, logoUrl}` |
+| GET | `/api/v1/teams/{id}/players` | squad, `PlayerResponse[]` |
+| POST / PUT | `/api/v1/teams`, `/api/v1/teams/{id}` | `{name, shortName (2–10 alnum, stored upper-case), country?, logoUrl? (https)}` |
+| DELETE | `/api/v1/teams/{id}` | 409 while players or matches reference it |
+| GET | `/api/v1/players?q=` · `/api/v1/players/{id}` | `PlayerResponse {id, fullName, teamId, teamShortName, role, battingStyle, bowlingStyle, country, dateOfBirth}` |
+| POST / PUT / DELETE | `/api/v1/players[/{id}]` | `{fullName, teamId?, role? (BATTER, BOWLER, ALL_ROUNDER, WICKET_KEEPER), battingStyle?, bowlingStyle?, country?, dateOfBirth?}` |
+| GET | `/api/v1/tournaments` · `/{id}` | `{id, name, format, startDate, endDate}` |
+| POST / PUT | `/api/v1/tournaments[/{id}]` | `{name, format, startDate?, endDate?}` |
+| GET | `/api/v1/matches?status=LIVE&status=PAUSED&source=SIMULATED` | `MatchResponse` page |
+| GET | `/api/v1/matches/{id}` | `MatchResponse` |
+| POST | `/api/v1/matches` | creates a SIMULATED match: `{homeTeamId, awayTeamId, format, oversPerInnings?, venue?, scheduledStart?, tournamentId?}` |
+| PUT / DELETE | `/api/v1/matches/{id}` | SIMULATED + SCHEDULED only, else 409 |
+
+`MatchResponse`: `{id, source, externalId, tournament{id,name}, homeTeam, awayTeam, format, oversPerInnings, venue, scheduledStart, status, tossWinnerTeamId, tossDecision, winnerTeamId, resultText, createdAt}`
+
+Overs rules: T20 = 20, ODI = 50, TEST = none, CUSTOM = 1–50 (required).
+
 ## Error format
 
 All errors are RFC 7807 problem JSON:

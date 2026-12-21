@@ -17,3 +17,5 @@
 | TD-13 | 2026-12-21 | JWT via Spring Security OAuth2 resource server (Nimbus), HS256 | First-party Spring support; no extra JWT library. One backend service, so a shared symmetric key is sufficient. |
 | TD-14 | 2026-12-21 | Tokens returned in the JSON body and sent as `Authorization: Bearer`; CSRF disabled | No auth cookies, so CSRF does not apply. Frontend keeps the access token in memory and the refresh token in localStorage (revisited in Stage 14). |
 | TD-15 | 2026-12-21 | Public GET on `/api/v1/**` except `/users/**` and `/admin/**` | Scores and match data are public; personal data and writes need a token. |
+| TD-16 | 2026-12-21 | Team deletion refused while players or matches reference it | Keeps match history intact and gives admins a clear 409 instead of silently orphaning players. |
+| TD-17 | 2026-12-21 | Pages serialized as `{content, page:{size, number, totalElements, totalPages}}` (Spring Data VIA_DTO) | Stable JSON contract for the frontend. |

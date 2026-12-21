@@ -32,3 +32,11 @@
 - Bug found and fixed: the bulk "revoke all tokens" update left stale entities in the persistence context, so a revoked
   token still worked within the same transaction. Fixed with `@Modifying(flushAutomatically, clearAutomatically)`.
 - Result: 27 backend tests pass; live smoke test (register → me → 403 on admin) passed.
+
+## 2026-12-21 — Stage 4
+- REST APIs for teams (search, squad), players (search), tournaments and matches (filter by status/source).
+- `MatchRules.resolveOvers` enforces format lengths. Admin-created matches are SIMULATED; CRICKETDATA matches are read-only.
+- Writes use `@PreAuthorize("hasRole('ADMIN')")`; `AuthorizationDeniedException` mapped to 403 problem JSON.
+- Bug found and fixed: deleting a team that still had players failed with a Hibernate TransientObjectException (500).
+  Team deletion is now refused with 409 while players or matches reference it.
+- Result: 37 backend tests pass.
