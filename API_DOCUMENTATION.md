@@ -66,6 +66,14 @@ Use `battingOrder` / `bowlingOrder` for display order (JSON object key order is 
 
 Delivery payload: `{kind:"DELIVERY", bowlerId, strikerId, nonStrikerId, batRuns, extrasType, extraRuns, wicketType, dismissedId}`.
 
+## Players and video
+
+| Method | Path | Notes |
+|---|---|---|
+| GET | `/api/v1/players/{id}/stats` | `{playerId, matches, batting{innings, runs, balls, outs, fours, sixes, highest, average, strikeRate}, bowling{innings, balls, runs, wickets, economy, average, best}, recentBatting[], recentBowling[], dataNote}` from stored deliveries |
+| GET | `/api/v1/players/{id}/projection?battingPosition=4` | `{available, note, batting{metric, expected, testMae, modelVersion}, bowling{…}}`; `available:false` when the ML service is off |
+| GET | `/api/v1/matches/{id}/video` | `{available, provider, message, stream}`; today always `available:false, provider:"none"` |
+
 ## Predictions and leaderboard
 
 | Method | Path | Auth | Notes |

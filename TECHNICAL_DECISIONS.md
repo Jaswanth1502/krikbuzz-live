@@ -49,3 +49,6 @@
 | TD-45 | 2026-12-21 | Store models as XGBoost JSON plus metadata, commit them (≈1.5 MB) | No pickle loading; the service works from a fresh checkout and every number traces to its data. |
 | TD-46 | 2026-12-21 | Win probability only for 20-over matches; the service refuses others with 422 | The model has never seen other formats; refusing is more honest than extrapolating. |
 | TD-47 | 2026-12-21 | Turning points are the largest consecutive swings of the win-probability series, labelled not evaluated | There is no ground truth for "turning point"; we do not invent a metric. |
+| TD-48 | 2026-12-21 | Match centre is one route with nested tabs sharing one `useLiveMatch` | One live subscription per match view; tabs never disagree about the score. |
+| TD-49 | 2026-12-21 | Player stats computed on read from `deliveries` (no stats table) | Always consistent with the event log; volumes are small. Add a materialised view if it gets slow. |
+| TD-50 | 2026-12-21 | Chat is sent over REST, received over STOMP | REST gives clear per-request errors (rate limit, moderation); STOMP is used for fan-out. |

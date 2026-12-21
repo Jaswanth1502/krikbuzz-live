@@ -38,6 +38,29 @@ public class MlClient {
         }
     }
 
+    public record Projection(String metric, double expected, double testMae, String modelVersion) {
+    }
+
+    public Projection batterProjection(int battingPosition, java.util.List<Map<String, Object>> history) {
+        return projection("/v1/player-performance/batter", Map.of("battingPosition", battingPosition, "history", history));
+    }
+
+    public Projection bowlerProjection(java.util.List<Map<String, Object>> history) {
+        return projection("/v1/player-performance/bowler", Map.of("history", history));
+    }
+
+    private Projection projection(String path, Map<String, Object> body) {
+        if (http == null) throw new MlUnavailableException("ML service is not configured (ML_SERVICE_URL)");
+        try {
+            JsonNode r = http.post().uri(path).contentType(MediaType.APPLICATION_JSON).body(body).retrieve().body(JsonNode.class);
+            if (r == null || !r.path("expected").isNumber()) throw new MlUnavailableException("ML service returned an unexpected response");
+            return new Projection(r.path("metric").asText(), r.get("expected").asDouble(), r.path("testMae").asDouble(),
+                    r.path("modelVersion").asText());
+        } catch (RestClientException e) {
+            throw new MlUnavailableException("ML service call failed: " + e.getClass().getSimpleName());
+        }
+    }
+
     public WinProbability winProbability(int innings, int runs, int wickets, int legalBalls, Integer target) {
         if (http == null) throw new MlUnavailableException("ML service is not configured (ML_SERVICE_URL)");
         Map<String, Object> body = new LinkedHashMap<>();

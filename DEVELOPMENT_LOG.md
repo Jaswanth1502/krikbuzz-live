@@ -128,3 +128,16 @@
   `GET /api/v1/matches/{id}/win-probability` with turning points.
 - Live run: ML service + backend + simulated T20 → probabilities stored and served; smoke admin user removed afterwards.
 - Result: 124 backend tests, 8 ML tests pass.
+
+## 2026-12-21 — Stage 13
+- Person chose "Create new private repo": created `Jaswanth1502/krikbuzz-live` (private) and pushed history to `develop`.
+- Backend: `PlayerStatsService` (career numbers from `deliveries`), `/players/{id}/stats`, `/players/{id}/projection`
+  (ML player-performance model fed with the stored history), `video` package (`VideoProvider`, `NoVideoProvider`,
+  `/matches/{id}/video`).
+- Frontend: auth store (Zustand, persisted), Axios client with single-flight refresh, shared STOMP connection with
+  re-subscription and reconnect hooks, `useLiveMatch`, 17 pages under one layout, route-level lazy loading.
+- Charts (Recharts): worm, Manhattan, win probability with turning points, player form. Team colours are the
+  dataviz default palette slots 1–2 (dark), validated with its palette checker; a table view is available.
+- Bug found by a new test: `useLiveMatch` filtered fetched events inside the React state updater after the
+  sequence ref had already advanced, so the initial event log came out empty. Fixed by filtering first.
+- Result: 22 frontend tests pass, build and lint OK.

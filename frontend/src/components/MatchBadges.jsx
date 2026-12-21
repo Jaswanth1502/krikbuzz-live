@@ -1,0 +1,12 @@
+import { Pill } from './ui.jsx'
+
+export function StatusPill({ status }) {
+  if (status === 'LIVE') return <Pill tone="live"><span className="h-1.5 w-1.5 animate-pulse rounded-full bg-white" />LIVE</Pill>
+  if (status === 'COMPLETED') return <Pill tone="good">Result</Pill>
+  return <Pill>{status?.replace('_', ' ')}</Pill>
+}
+
+/** Every match shows where its data comes from, so a simulation is never mistaken for a real fixture. */
+export function SourcePill({ source }) {
+  return source === 'SIMULATED' ? <Pill tone="sim">Simulated</Pill> : <Pill tone="real">Real · CricketData</Pill>
+}

@@ -1,0 +1,67 @@
+import { useEffect, useRef, useState } from 'react'
+import { Link } from 'react-router-dom'
+import { Send } from 'lucide-react'
+import { Button, Card, ErrorState, inputClass } from '../components/ui.jsx'
+import { useMatch } from '../context/MatchContext.jsx'
+import { aiApi } from '../services/api.js'
+import { errorMessage } from '../services/apiClient.js'
+import { useAuthStore } from '../store/authStore.js'
+
+const SUGGESTIONS = ['Who has bowled best so far?', 'What does the chasing side need?', 'Summarise the last few overs']
+
+export default function AskMatchPage() {
+  const { match } = useMatch()
+  const user = useAuthStore((s) => s.user)
+  const [status, setStatus] = useState(null)
+  const [question, setQuestion] = useState('')
+  const [log, setLog] = useState([])
+  const [busy, setBusy] = useState(false)
+  const bottom = useRef(null)
+
+  useEffect(() => { aiApi.status().then(setStatus).catch(() => setStatus({ configured: false })) }, [])
+  useEffect(() => { bottom.current?.scrollIntoView?.({ behavior: 'smooth' }) }, [log])
+
+  const ask = async (q) => {
+    const text = (q ?? question).trim()
+    if (!text) return
+    setBusy(true)
+    setQuestion('')
+    setLog((l) => [...l, { role: 'you', text }])
+    try {
+      const a = await aiApi.ask(match.id, text)
+      setLog((l) => [...l, { role: 'ai', text: a.answer, meta: `Based on match data up to event ${a.contextSequence}${a.simulated ? ' · simulated match' : ''} · ${a.model}` }])
+    } catch (e) {
+      setLog((l) => [...l, { role: 'error', text: errorMessage(e) }])
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  if (!user) return <Card title="Ask the Match"><p className="text-sm text-gray-300"><Link to="/login" className="text-emerald-300 underline">Log in</Link> to ask questions about this match.</p></Card>
+
+  return (
+    <Card title="Ask the Match">
+      {status && !status.configured && <ErrorState message="AI answers are not available on this server (no Gemini API key configured)." />}
+      <p className="mb-3 text-sm text-gray-400">Answers use only the stored data for this match. If something isn't in the data, the assistant will say so.</p>
+      <div className="max-h-[28rem] space-y-3 overflow-y-auto" aria-live="polite">
+        {log.map((m, i) => (
+          <div key={i} className={m.role === 'you' ? 'ml-auto max-w-[80%] rounded-lg bg-pitch-800 px-3 py-2 text-sm' : m.role === 'error' ? '' : 'max-w-[85%] rounded-lg bg-charcoal-800 px-3 py-2 text-sm'}>
+            {m.role === 'error' ? <ErrorState message={m.text} /> : <p className="whitespace-pre-line">{m.text}</p>}
+            {m.meta && <p className="mt-1 text-xs text-gray-500">{m.meta}</p>}
+          </div>
+        ))}
+        {busy && <p className="text-sm text-gray-400">Thinking…</p>}
+        <div ref={bottom} />
+      </div>
+      {!log.length && (
+        <div className="mb-3 flex flex-wrap gap-2">
+          {SUGGESTIONS.map((s) => <button key={s} type="button" onClick={() => ask(s)} disabled={busy || status?.configured === false} className="rounded-full bg-charcoal-800 px-3 py-1 text-xs text-gray-300 ring-1 ring-charcoal-700 hover:text-white disabled:opacity-50">{s}</button>)}
+        </div>
+      )}
+      <form className="mt-3 flex gap-2" onSubmit={(e) => { e.preventDefault(); ask() }}>
+        <input aria-label="Your question" className={inputClass} value={question} maxLength={500} onChange={(e) => setQuestion(e.target.value)} placeholder="Ask about this match…" />
+        <Button type="submit" disabled={busy || !question.trim() || status?.configured === false} aria-label="Ask"><Send className="h-4 w-4" /></Button>
+      </form>
+    </Card>
+  )
+}

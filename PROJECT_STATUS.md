@@ -17,8 +17,9 @@ _Last updated: 2026-12-21_
 | 10 | Fan chat | ✅ Done |
 | 11 | Gemini integration | ✅ Done · ⚠️ live Gemini call waits for an API key |
 | 12 | ML service | ✅ Done |
-| 13 | Frontend pages | ⏳ Next |
-| 14–16 | See ARCHITECTURE.md §Stages | Not started |
+| 13 | Frontend pages | ✅ Done |
+| 14 | Frontend–backend integration | ⏳ Next |
+| 15–16 | See ARCHITECTURE.md §Stages | Not started |
 
 ## Stage 1 acceptance (verified 2026-12-21)
 
@@ -199,3 +200,16 @@ None open.
 | ML service endpoints and refusal of unsupported input (non-20-over → 422) | ✅ 8 pytest tests |
 | Backend stores and broadcasts win probability after each committed T20 delivery | ✅ integration test + live run: real model, simulated T20, 221 points, final 1.0 for the winner |
 | Full backend suite | ✅ 124 tests |
+
+## Stage 13 acceptance (verified 2026-12-21)
+
+| Check | Result |
+|---|---|
+| 17 required pages, all calling real endpoints (no static mock screens) | ✅ Home, Matches, Match details, Live scoreboard, Scorecard, Commentary, Predictions, Leaderboard, Ask the Match, Fan chat, Analytics, Players + Player stats, Profile, Login, Signup, Admin dashboard, Simulator admin |
+| Loading, error and empty states | ✅ shared `AsyncBlock` / `ErrorState` / `EmptyState` |
+| Simulated vs real data always labelled | ✅ `SourcePill` on cards and match header; AI answers and the commentary page say when data is simulated |
+| Live updates with gap detection and reconnect replay | ✅ `useLiveMatch` + `liveSocket` (tested) |
+| Token refresh with a single shared refresh call | ✅ tested |
+| Video | ✅ placeholder from `GET /matches/{id}/video` (no provider configured) |
+| `npm test` / `build` / `lint` | ✅ 22 tests · build OK (route-level code splitting) · lint: 0 errors, 4 React-hooks style warnings |
+| Backend additions | ✅ player stats (checked equal to the scorecard for every player of a full T20), ML projection, video placeholder |
