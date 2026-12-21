@@ -74,3 +74,6 @@ krikbuzz:
     commentary-enabled: ${GEMINI_COMMENTARY_ENABLED:false}
     moderation-enabled: ${GEMINI_MODERATION_ENABLED:false}
     ask-per-user-per-minute: 10
+  ml:
+    # Python ML service (ml-service/). Empty = win probability off.
+    base-url: ${ML_SERVICE_URL:}

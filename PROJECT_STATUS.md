@@ -16,8 +16,9 @@ _Last updated: 2026-12-21_
 | 9 | Prediction and leaderboard | ✅ Done |
 | 10 | Fan chat | ✅ Done |
 | 11 | Gemini integration | ✅ Done · ⚠️ live Gemini call waits for an API key |
-| 12 | ML service | ⏳ Next |
-| 13–16 | See ARCHITECTURE.md §Stages | Not started |
+| 12 | ML service | ✅ Done |
+| 13 | Frontend pages | ⏳ Next |
+| 14–16 | See ARCHITECTURE.md §Stages | Not started |
 
 ## Stage 1 acceptance (verified 2026-12-21)
 
@@ -185,3 +186,16 @@ None open.
 | Without `GEMINI_API_KEY` the app runs and AI endpoints return 503 | ✅ `AiNotConfiguredIntegrationTest` |
 | Full backend suite | ✅ 121 tests (one pre-existing test made order-independent, see log) |
 | Live call to Gemini | ⚠️ not run: no API key. All tests use a local stub that mimics the documented response shape. |
+
+## Stage 12 acceptance (verified 2026-12-21)
+
+| Check | Result |
+|---|---|
+| Real data: Cricsheet `t20s_json` (5,951 international T20s), format checked against cricsheet.org/format/json | ✅ |
+| Win probability trained and evaluated on a later held-out period against baselines | ✅ chase log loss 0.307 vs 0.696 prior; see `ml-service/evaluation/MODEL_REPORT.md` |
+| Player performance (batter runs, bowler wickets) trained and evaluated against career-mean and global-mean baselines | ✅ modest gains, reported as is |
+| Turning points | ✅ derived from win probability, reported as `evaluated: false` (no separate model) |
+| Versioned artifacts with dataset hash, split, params, metrics and limitations | ✅ `ml-service/models/<name>/<version>/metadata.json` |
+| ML service endpoints and refusal of unsupported input (non-20-over → 422) | ✅ 8 pytest tests |
+| Backend stores and broadcasts win probability after each committed T20 delivery | ✅ integration test + live run: real model, simulated T20, 221 points, final 1.0 for the winner |
+| Full backend suite | ✅ 124 tests |

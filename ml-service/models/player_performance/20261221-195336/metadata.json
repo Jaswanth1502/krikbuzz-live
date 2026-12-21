@@ -1,0 +1,131 @@
+{
+  "name": "player_performance",
+  "version": "20261221-195336",
+  "created_at": "2026-12-21T19:53:36.076822+00:00",
+  "libraries": {
+    "xgboost": "3.5.0",
+    "scikit-learn": "1.10.0",
+    "python": "3.13.18"
+  },
+  "task": "Expected runs (batter) and wickets (bowler) in a player's next T20 innings, from earlier innings only",
+  "evaluated": true,
+  "dataset": {
+    "source": "Cricsheet (https://cricsheet.org), ODC-BY 1.0",
+    "archive": "t20s_json",
+    "archive_sha256": "5ecf90a6cfc9912541de7b26f13daad49529830a739e5129cfae50ccfe12a96d",
+    "files": 5951,
+    "file_list_sha256": "e035c406cf96ef94b9fbf064277e61fb5fa433d265f91d56f25563b7ed2082c0",
+    "split": {
+      "train": "before 2024-01-01",
+      "validation": "2024-01-01 to 2025-01-01",
+      "test": "from 2025-01-01"
+    }
+  },
+  "features": {
+    "batter_runs": [
+      "female",
+      "position",
+      "prior_innings",
+      "recent_mean_runs",
+      "recent_strike_rate",
+      "recent_out_rate",
+      "career_mean_runs"
+    ],
+    "bowler_wickets": [
+      "female",
+      "prior_spells",
+      "recent_wickets_per_spell",
+      "recent_economy",
+      "recent_balls_per_spell",
+      "career_wickets_per_spell"
+    ]
+  },
+  "window": 10,
+  "params": {
+    "batter_runs": {
+      "objective": "count:poisson",
+      "eval_metric": "rmse",
+      "max_depth": 4,
+      "eta": 0.05,
+      "subsample": 0.8,
+      "seed": 7,
+      "num_boost_round": 84,
+      "train_rows": 47653,
+      "validation_rows": 15603,
+      "test_rows": 31653
+    },
+    "bowler_wickets": {
+      "objective": "count:poisson",
+      "eval_metric": "rmse",
+      "max_depth": 4,
+      "eta": 0.05,
+      "subsample": 0.8,
+      "seed": 7,
+      "num_boost_round": 92,
+      "train_rows": 35672,
+      "validation_rows": 11413,
+      "test_rows": 23627
+    }
+  },
+  "test_metrics": {
+    "batter_runs": {
+      "model": {
+        "mae": 11.2012,
+        "rmse": 15.9784,
+        "rows": 31653
+      },
+      "baseline_global_mean": {
+        "mae": 13.0674,
+        "rmse": 17.6967,
+        "rows": 31653
+      },
+      "baseline_player_career_mean": {
+        "mae": 11.4407,
+        "rmse": 16.5991,
+        "rows": 31653
+      },
+      "model_players_with_history": {
+        "mae": 11.4078,
+        "rmse": 16.1882,
+        "rows": 30166
+      },
+      "baseline_career_mean_players_with_history": {
+        "mae": 11.4178,
+        "rmse": 16.7171,
+        "rows": 30166
+      }
+    },
+    "bowler_wickets": {
+      "model": {
+        "mae": 0.8108,
+        "rmse": 1.0426,
+        "rows": 23627
+      },
+      "baseline_global_mean": {
+        "mae": 0.8077,
+        "rmse": 1.0539,
+        "rows": 23627
+      },
+      "baseline_player_career_mean": {
+        "mae": 0.8487,
+        "rmse": 1.0909,
+        "rows": 23627
+      },
+      "model_players_with_history": {
+        "mae": 0.812,
+        "rmse": 1.0467,
+        "rows": 22466
+      },
+      "baseline_career_mean_players_with_history": {
+        "mae": 0.8514,
+        "rmse": 1.0964,
+        "rows": 22466
+      }
+    }
+  },
+  "limitations": [
+    "Uses only the player's own past T20I numbers: no opposition, venue, conditions or match situation.",
+    "Batting position is an input; for a batter who has not batted yet the caller must supply the expected one.",
+    "Runs and wickets in a single T20 innings are very noisy; expect large errors for any individual game."
+  ]
+}

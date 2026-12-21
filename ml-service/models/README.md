@@ -1,4 +1,5 @@
 # models
 
-Serialized, versioned model artifacts (`<model>/<version>/model.joblib` + `metadata.json`).
-No trained models exist yet. Artifacts are git-ignored; metadata files are committed.
+Versioned artifacts: `<model>/<version>/` holds XGBoost boosters in XGBoost's own JSON format (no pickle) and a
+`metadata.json` with dataset fingerprint, split, parameters, test metrics and limitations. `<model>/LATEST`
+names the version the service loads. Retrain with the scripts in `training/`; each run writes a new version.

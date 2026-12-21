@@ -44,3 +44,8 @@
 | TD-40 | 2026-12-21 | Grounding: the prompt carries a text context built only from stored data, plus a DATA SOURCE label | The model cannot invent current match facts it was not given, and never mistakes a simulation for a real fixture. |
 | TD-41 | 2026-12-21 | AI commentary is best-effort: one worker thread, queue of 8, skip when full | Live scoring must never wait on an LLM. |
 | TD-42 | 2026-12-21 | AI moderation can only FLAG and fails open | A model outage or false positive must not silence the chat; admins make the final call. |
+| TD-43 | 2026-12-21 | Train on Cricsheet international T20s; split by date (train <2024, validate 2024, test 2025+) | Real open data (ODC-BY); a time split mimics predicting future matches and avoids leakage. |
+| TD-44 | 2026-12-21 | Separate first-innings and chase models with monotonic constraints | Different situations; constraints prevent nonsense like more runs lowering the chance. |
+| TD-45 | 2026-12-21 | Store models as XGBoost JSON plus metadata, commit them (≈1.5 MB) | No pickle loading; the service works from a fresh checkout and every number traces to its data. |
+| TD-46 | 2026-12-21 | Win probability only for 20-over matches; the service refuses others with 422 | The model has never seen other formats; refusing is more honest than extrapolating. |
+| TD-47 | 2026-12-21 | Turning points are the largest consecutive swings of the win-probability series, labelled not evaluated | There is no ground truth for "turning point"; we do not invent a metric. |

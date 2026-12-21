@@ -112,3 +112,19 @@
 - Fixed: `CatalogIntegrationTest` assumed its match landed on page 1 of a list sorted by a nullable column; it
   broke once more simulated matches existed. The test now sorts by id.
 - Result: 121 backend tests pass.
+
+## 2026-12-21 — Stage 12
+- The person approved adding `cricsheet.org` to the environment's allowed hosts. Downloaded `t20s_json` (5,951
+  matches) and checked the parser against Cricsheet's published JSON format (v1.3.0).
+- `ml-service/training`: `cricsheet.py` (parser), `win_probability.py`, `player_performance.py`, `common.py`
+  (time split, metrics, artifact writer), `download.py`.
+- First win-model attempt used a first-innings run-rate feature; it gave jumpy early-over swings. Removed it:
+  log loss improved slightly (0.5728 → 0.5722) and early probabilities became steadier. The superseded artifact
+  was deleted before commit.
+- Fixed: player-performance metadata recorded `num_boost_round: null` (sliced booster loses `best_iteration`).
+- `ml-service/app`: registry from metadata, `/v1/win-probability`, `/v1/turning-points`,
+  `/v1/player-performance/{batter,bowler}`.
+- Backend `ml` package: `MlClient`, `WinProbabilityListener` (after commit, one worker, `/topic/matches/{id}/win-probability`),
+  `GET /api/v1/matches/{id}/win-probability` with turning points.
+- Live run: ML service + backend + simulated T20 → probabilities stored and served; smoke admin user removed afterwards.
+- Result: 124 backend tests, 8 ML tests pass.

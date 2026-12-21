@@ -1,0 +1,61 @@
+package com.krikbuzz.ml;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import org.springframework.http.MediaType;
+import org.springframework.http.client.SimpleClientHttpRequestFactory;
+import org.springframework.stereotype.Component;
+import org.springframework.web.client.RestClient;
+import org.springframework.web.client.RestClientException;
+
+import java.util.LinkedHashMap;
+import java.util.Map;
+
+/** Calls the ML service ({@code ml-service/app/main.py}). */
+@Component
+public class MlClient {
+
+    private final MlProperties props;
+    private final RestClient http;
+
+    public MlClient(MlProperties props, RestClient.Builder builder) {
+        this.props = props;
+        SimpleClientHttpRequestFactory rf = new SimpleClientHttpRequestFactory();
+        rf.setConnectTimeout(props.connectTimeout());
+        rf.setReadTimeout(props.readTimeout());
+        this.http = props.isEnabled() ? builder.baseUrl(props.baseUrl()).requestFactory(rf).build() : null;
+    }
+
+    public boolean isEnabled() {
+        return http != null;
+    }
+
+    public record WinProbability(double battingTeamWinProbability, String modelVersion, boolean evaluated) {
+    }
+
+    public static class MlUnavailableException extends RuntimeException {
+        public MlUnavailableException(String message) {
+            super(message);
+        }
+    }
+
+    public WinProbability winProbability(int innings, int runs, int wickets, int legalBalls, Integer target) {
+        if (http == null) throw new MlUnavailableException("ML service is not configured (ML_SERVICE_URL)");
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("innings", innings);
+        body.put("runs", runs);
+        body.put("wickets", wickets);
+        body.put("legalBalls", legalBalls);
+        if (target != null) body.put("target", target);
+        try {
+            JsonNode r = http.post().uri("/v1/win-probability").contentType(MediaType.APPLICATION_JSON).body(body)
+                    .retrieve().body(JsonNode.class);
+            if (r == null || !r.path("battingTeamWinProbability").isNumber()) {
+                throw new MlUnavailableException("ML service returned an unexpected response");
+            }
+            return new WinProbability(r.get("battingTeamWinProbability").asDouble(), r.path("modelVersion").asText(),
+                    r.path("evaluated").asBoolean(false));
+        } catch (RestClientException e) {
+            throw new MlUnavailableException("ML service call failed: " + e.getClass().getSimpleName());
+        }
+    }
+}

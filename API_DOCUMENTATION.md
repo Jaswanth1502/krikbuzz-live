@@ -113,6 +113,7 @@ Endpoint: `ws://<host>/ws` (STOMP 1.2, heartbeats 10s). No login needed to subsc
 | `/topic/matches/{id}` | `LiveMessage {matchId, sequence, type, payload, score}` for every committed event |
 | `/topic/matches/{id}/chat` | `ChatEvent {kind: MESSAGE\|REMOVED, message, removedId}` |
 | `/topic/matches/{id}/ai` | `CommentaryView` for AI commentary on key moments (when enabled) |
+| `/topic/matches/{id}/win-probability` | `{matchId, sequence, homeWinProbability, awayWinProbability, modelVersion, evaluated}` (20-over matches, when ML is configured) |
 | `/user/queue/errors` | `{error}` for your own failed STOMP sends |
 | SEND `/app/matches/{id}/chat` | `{content}`; needs `Authorization: Bearer <jwt>` header on CONNECT |
 
@@ -146,7 +147,13 @@ Validation errors (400) add `"errors": { "field": "message" }`. Conflicts (dupli
 | Method | Path | Description |
 |---|---|---|
 | GET | `/health` | `{ "status": "UP", "service": "krikbuzz-ml" }` |
-| GET | `/models` | Model registry, each with `trained` and `evaluated` flags |
+| GET | `/models` | Registry: version, `trained`, `evaluated`, test metrics, dataset, limitations |
+| POST | `/v1/win-probability` | `{innings 1\|2, runs, wickets, legalBalls, target? (innings 2), gender?, oversPerInnings=20}` → `{battingTeamWinProbability, modelVersion, evaluated}`; 422 for non-20-over |
+| POST | `/v1/turning-points` | `{gender?, states[{sequence, battingSide HOME\|AWAY, innings, runs, wickets, legalBalls, target?}], top?, minSwing?}` → series + largest swings (`evaluated: false`) |
+| POST | `/v1/player-performance/batter` | `{gender?, battingPosition, history[{runs, balls, out}]}` → `{metric: RUNS, expected, testMae, modelVersion}` |
+| POST | `/v1/player-performance/bowler` | `{gender?, history[{balls, runs, wickets}]}` → `{metric: WICKETS, expected, testMae, modelVersion}` |
+
+Backend: `GET /api/v1/matches/{id}/win-probability` (public) → `{available, note, modelVersion, evaluated, latest, series[{sequence, homeWinProbability}], turningPoints[{sequence, before, after, swing}]}`.
 
 ## Admin: CricketData integration
 
