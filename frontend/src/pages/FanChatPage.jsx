@@ -16,7 +16,7 @@ export default function FanChatPage() {
   const [text, setText] = useState('')
   const [notice, setNotice] = useState(null)
   const [busy, setBusy] = useState(false)
-  const bottom = useRef(null)
+  const box = useRef(null)
 
   useEffect(() => {
     let cancelled = false
@@ -34,7 +34,8 @@ export default function FanChatPage() {
     }
   }, [match.id])
 
-  useEffect(() => { bottom.current?.scrollIntoView?.() }, [messages])
+  // scroll the message box itself, never the page
+  useEffect(() => { if (box.current) box.current.scrollTop = box.current.scrollHeight }, [messages])
 
   const send = async (e) => {
     e.preventDefault()
@@ -58,7 +59,7 @@ export default function FanChatPage() {
       {error && <ErrorState message={error} />}
       {!messages && !error && <Loading />}
       {messages && (
-        <div className="h-[26rem] space-y-2 overflow-y-auto pr-1" aria-live="polite">
+        <div ref={box} className="h-[26rem] space-y-2 overflow-y-auto pr-1" aria-live="polite">
           {messages.length === 0 && <EmptyState>No messages yet. Start the conversation!</EmptyState>}
           {messages.map((m) => (
             <div key={m.id} className={`text-sm ${m.userId === user?.id ? 'text-right' : ''}`}>
@@ -66,7 +67,6 @@ export default function FanChatPage() {
               <p className={`inline-block max-w-[85%] rounded-lg px-3 py-1.5 ${m.userId === user?.id ? 'bg-pitch-800' : 'bg-charcoal-800'} ml-2`}>{m.content}</p>
             </div>
           ))}
-          <div ref={bottom} />
         </div>
       )}
       {user ? (

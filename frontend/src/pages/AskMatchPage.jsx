@@ -16,10 +16,11 @@ export default function AskMatchPage() {
   const [question, setQuestion] = useState('')
   const [log, setLog] = useState([])
   const [busy, setBusy] = useState(false)
-  const bottom = useRef(null)
+  const box = useRef(null)
 
   useEffect(() => { aiApi.status().then(setStatus).catch(() => setStatus({ configured: false })) }, [])
-  useEffect(() => { bottom.current?.scrollIntoView?.({ behavior: 'smooth' }) }, [log])
+  // scroll the message box itself, never the page
+  useEffect(() => { if (box.current) box.current.scrollTop = box.current.scrollHeight }, [log])
 
   const ask = async (q) => {
     const text = (q ?? question).trim()
@@ -43,7 +44,7 @@ export default function AskMatchPage() {
     <Card title="Ask the Match">
       {status && !status.configured && <ErrorState message="AI answers are not available on this server (no Gemini API key configured)." />}
       <p className="mb-3 text-sm text-gray-400">Answers use only the stored data for this match. If something isn't in the data, the assistant will say so.</p>
-      <div className="max-h-[28rem] space-y-3 overflow-y-auto" aria-live="polite">
+      <div ref={box} className="max-h-[28rem] space-y-3 overflow-y-auto" aria-live="polite">
         {log.map((m, i) => (
           <div key={i} className={m.role === 'you' ? 'ml-auto max-w-[80%] rounded-lg bg-pitch-800 px-3 py-2 text-sm' : m.role === 'error' ? '' : 'max-w-[85%] rounded-lg bg-charcoal-800 px-3 py-2 text-sm'}>
             {m.role === 'error' ? <ErrorState message={m.text} /> : <p className="whitespace-pre-line">{m.text}</p>}
@@ -51,7 +52,6 @@ export default function AskMatchPage() {
           </div>
         ))}
         {busy && <p className="text-sm text-gray-400">Thinking…</p>}
-        <div ref={bottom} />
       </div>
       {!log.length && (
         <div className="mb-3 flex flex-wrap gap-2">

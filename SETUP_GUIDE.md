@@ -48,3 +48,19 @@ pip install -r requirements-dev.txt
 uvicorn app.main:app --reload --port 8000
 pytest
 ```
+
+## 7. End-to-end, contract and load tests
+
+These run against a running stack (backend on 8080, frontend dev server on 5173, ML service on 8000).
+
+```bash
+# Playwright (needs an ADMIN account, e.g. from ADMIN_EMAIL/ADMIN_USERNAME/ADMIN_PASSWORD at backend start)
+cd frontend && npx playwright install chromium   # or set E2E_CHROME_PATH to an installed Chrome
+E2E_ADMIN_LOGIN=admin E2E_ADMIN_PASSWORD=... npx playwright test
+
+# Postman collection via Newman
+npx newman run postman/krikbuzz.postman_collection.json --env-var baseUrl=http://localhost:8080
+
+# k6 (start a simulated match first; MATCH_ID must be LIVE)
+K6_NO_USAGE_REPORT=true k6 run -e MATCH_ID=<id> loadtest/k6-live-match.js
+```

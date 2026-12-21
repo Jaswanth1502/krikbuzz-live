@@ -69,15 +69,21 @@ export default function useLiveMatch(matchId) {
       }
       lastSeq.current = msg.sequence
       setEvents((prev) => [...prev, { sequence: msg.sequence, type: msg.type, payload: JSON.stringify(msg.payload) }])
-      // the live message has the score line; reload the full state at most twice a second for the scorecard
-      clearTimeout(reloadTimer.current)
-      reloadTimer.current = setTimeout(() => loadState().catch(() => {}), 400)
+      // the live message has the score line; reload the full state at most every 400 ms for the scorecard
+      // (a throttle, not a debounce: with fast simulations a debounce would never fire)
+      if (!reloadTimer.current) {
+        reloadTimer.current = setTimeout(() => {
+          reloadTimer.current = null
+          loadState().catch(() => {})
+        }, 400)
+      }
       if (msg.type === 'MATCH_COMPLETED' || msg.type === 'MATCH_STARTED') matchApi.get(matchId).then(setMatch).catch(() => {})
     }, () => catchUp().catch(() => {}))
 
     return () => {
       cancelled = true
       clearTimeout(reloadTimer.current)
+      reloadTimer.current = null
       unsubscribe()
     }
   }, [matchId, catchUp, loadState])

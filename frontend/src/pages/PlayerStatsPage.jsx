@@ -55,7 +55,7 @@ export default function PlayerStatsPage() {
                       <XAxis dataKey="n" stroke={AXIS_TEXT} tick={{ fontSize: 11 }} />
                       <YAxis stroke={AXIS_TEXT} tick={{ fontSize: 11 }} allowDecimals={false} />
                       <Tooltip contentStyle={{ background: '#1b211e', border: '1px solid #262e2a' }} formatter={(v) => [`${v} runs`, 'Score']} labelFormatter={(n) => recent[n - 1]?.label} />
-                      <Bar dataKey="runs" fill={HOME_COLOR} radius={[4, 4, 0, 0]} />
+                      <Bar dataKey="runs" fill={HOME_COLOR} radius={[4, 4, 0, 0]} isAnimationActive={false} />
                     </BarChart>
                   </ResponsiveContainer>
                   <p className="text-xs text-gray-500">Last {recent.length} innings, oldest first</p>
@@ -101,8 +101,8 @@ export default function PlayerStatsPage() {
         <AsyncBlock loading={projection.loading} error={projection.error}>
           {projection.data?.available ? (
             <div className="space-y-2 text-sm">
-              <p>Expected runs: <span className="text-lg font-bold">{projection.data.batting.expected.toFixed(1)}</span> <span className="text-gray-400">(typical error ±{projection.data.batting.testMae} runs)</span></p>
-              <p>Expected wickets: <span className="text-lg font-bold">{projection.data.bowling.expected.toFixed(2)}</span> <span className="text-gray-400">(typical error ±{projection.data.bowling.testMae})</span></p>
+              <p>Expected runs: <span className="text-lg font-bold">{projection.data.batting.expected.toFixed(1)}</span> <span className="text-gray-400">(typical error ±{projection.data.batting.testMae.toFixed(1)} runs)</span></p>
+              <p>Expected wickets: <span className="text-lg font-bold">{projection.data.bowling.expected.toFixed(2)}</span> <span className="text-gray-400">(typical error ±{projection.data.bowling.testMae.toFixed(2)})</span></p>
               <p className="text-xs text-gray-500">{projection.data.note}. Model {projection.data.batting.modelVersion}, trained on Cricsheet international T20s.</p>
             </div>
           ) : <p className="text-sm text-gray-400">{projection.data?.note}</p>}

@@ -66,7 +66,7 @@ export default function MatchAnalyticsPage() {
                 <YAxis stroke={AXIS_TEXT} tick={{ fontSize: 12 }} />
                 <Tooltip contentStyle={tooltipStyle} />
                 <Legend />
-                {series.map(([k, t, c]) => <Line key={k} type="monotone" dataKey={`${k}_total`} name={t.shortName} stroke={c} strokeWidth={2} dot={false} connectNulls />)}
+                {series.map(([k, t, c]) => <Line key={k} type="monotone" dataKey={`${k}_total`} name={t.shortName} stroke={c} strokeWidth={2} dot={false} connectNulls isAnimationActive={false} />)}
               </LineChart>
             </ResponsiveContainer>
           </div>
@@ -81,7 +81,7 @@ export default function MatchAnalyticsPage() {
                 <Tooltip contentStyle={tooltipStyle} cursor={{ fill: 'rgba(255,255,255,0.04)' }}
                   formatter={(v, n, item) => [`${v} runs, ${item.payload[String(item.dataKey).replace('_runs', '_wkts')] ?? 0} wkt`, n]} />
                 <Legend />
-                {series.map(([k, t, c]) => <Bar key={k} dataKey={`${k}_runs`} name={t.shortName} fill={c} radius={[4, 4, 0, 0]} />)}
+                {series.map(([k, t, c]) => <Bar key={k} dataKey={`${k}_runs`} name={t.shortName} fill={c} radius={[4, 4, 0, 0]} isAnimationActive={false} />)}
               </BarChart>
             </ResponsiveContainer>
           </div>

@@ -18,8 +18,9 @@ _Last updated: 2026-12-21_
 | 11 | Gemini integration | ✅ Done · ⚠️ live Gemini call waits for an API key |
 | 12 | ML service | ✅ Done |
 | 13 | Frontend pages | ✅ Done |
-| 14 | Frontend–backend integration | ⏳ Next |
-| 15–16 | See ARCHITECTURE.md §Stages | Not started |
+| 14 | Frontend–backend integration | ✅ Done |
+| 15 | Integration testing and debugging | ✅ Done |
+| 16 | Docker and deployment | ⏳ Next |
 
 ## Stage 1 acceptance (verified 2026-12-21)
 
@@ -213,3 +214,30 @@ None open.
 | Video | ✅ placeholder from `GET /matches/{id}/video` (no provider configured) |
 | `npm test` / `build` / `lint` | ✅ 22 tests · build OK (route-level code splitting) · lint: 0 errors, 4 React-hooks style warnings |
 | Backend additions | ✅ player stats (checked equal to the scorecard for every player of a full T20), ML projection, video placeholder |
+
+## Stage 14 acceptance (verified 2026-12-21)
+
+The whole stack ran together: Vite dev server, then the Spring Boot jar on the dev database, then the ML service. Every page was
+opened in real Chrome (Playwright), with screenshots checked by eye.
+
+| Check | Result |
+|---|---|
+| REST through the Vite proxy, STOMP over `/ws` through the proxy | ✅ |
+| Live score, scorecard, commentary, charts, win probability update during a simulated T20 | ✅ after fixes below |
+| Prediction made, locked at start, settled at the end; leaderboard updated | ✅ |
+| Browser console | ✅ no errors on any page |
+
+Bugs found and fixed: the scoreboard state reload used a debounce that never fired when balls came faster than
+400 ms (now a throttle); Recharts animations restarted on every ball so lines never drew (animations off for live
+charts); chat and Ask pages scrolled the whole page instead of the message box; missing favicon (404).
+
+## Stage 15 acceptance (verified 2026-12-21)
+
+| Suite | Result |
+|---|---|
+| Backend JUnit 5 / Mockito / Spring integration (real PostgreSQL) | ✅ 126 tests |
+| Frontend Vitest + React Testing Library | ✅ 22 tests |
+| ML service pytest | ✅ 8 tests |
+| Playwright end-to-end on the running stack | ✅ 3 tests (guards; live match across all tabs and two-user chat; prediction lock, settle and leaderboard) |
+| Postman / Newman contract smoke | ✅ 20 requests, 29 assertions |
+| k6 load (50 HTTP readers + 50 WebSocket followers) | ✅ p95 ≤ 40 ms, 0 errors; see `loadtest/RESULTS.md` |

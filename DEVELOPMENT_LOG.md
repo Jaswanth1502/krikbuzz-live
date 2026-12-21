@@ -141,3 +141,10 @@
 - Bug found by a new test: `useLiveMatch` filtered fetched events inside the React state updater after the
   sequence ref had already advanced, so the initial event log came out empty. Fixed by filtering first.
 - Result: 22 frontend tests pass, build and lint OK.
+
+## 2026-12-21 — Stages 14 and 15
+- Ran the full stack and drove every page in Chrome with Playwright. Four integration bugs fixed (see PROJECT_STATUS).
+- Added `frontend/e2e` (Playwright, uses the system Chrome via `E2E_CHROME_PATH`), `postman/` collection (run with
+  Newman), `loadtest/` k6 script. k6 was built from source with `go install go.k6.io/k6@v1.8.3` because GitHub release
+  downloads are blocked here.
+- Results: backend 126, frontend 22, ML 8, Playwright 3, Newman 29 assertions, k6 thresholds all met.
