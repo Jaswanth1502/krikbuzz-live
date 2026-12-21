@@ -89,7 +89,7 @@ class AiIntegrationTest {
         simulator.start(matchId);
         simulator.step(matchId, 6);
         STUB.reset();
-        STUB.fallback = req -> req.body().contains("FAN QUESTION")
+        STUB.fallback = req -> req.body().contains("\\nFAN QUESTION:\\n")
                 ? new GeminiStub.Reply(200, GeminiStub.text("They are going at a steady rate.", "STOP"))
                 : new GeminiStub.Reply(200, GeminiStub.text("Stub commentary.", "STOP"));
         String user = testUsers.bearer(Role.USER);
@@ -104,7 +104,9 @@ class AiIntegrationTest {
         long ctxSeq = json.readTree(body).get("contextSequence").asLong();
         assertThat(ctxSeq).isEqualTo(store.lastSequence(matchId));
 
-        var call = STUB.requests.stream().filter(r -> r.body().contains("FAN QUESTION")).findFirst().orElseThrow();
+        // match on this test's question: background commentary for other matches shares the system prompt
+        var call = STUB.requests.stream().filter(r -> r.body().contains("How is the batting side doing?"))
+                .findFirst().orElseThrow();
         JsonNode sent = json.readTree(call.body());
         String prompt = sent.at("/contents/0/parts/0/text").asText();
         MatchScoreState s = store.currentState(matchId);
