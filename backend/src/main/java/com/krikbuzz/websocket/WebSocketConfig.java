@@ -2,6 +2,7 @@ package com.krikbuzz.websocket;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.messaging.simp.config.ChannelRegistration;
 import org.springframework.messaging.simp.config.MessageBrokerRegistry;
 import org.springframework.web.socket.config.annotation.EnableWebSocketMessageBroker;
 import org.springframework.web.socket.config.annotation.StompEndpointRegistry;
@@ -18,9 +19,17 @@ import java.util.List;
 public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
 
     private final List<String> allowedOrigins;
+    private final StompAuthInterceptor authInterceptor;
 
-    public WebSocketConfig(@Value("${krikbuzz.cors.allowed-origins:http://localhost:5173}") List<String> allowedOrigins) {
+    public WebSocketConfig(@Value("${krikbuzz.cors.allowed-origins:http://localhost:5173}") List<String> allowedOrigins,
+                           StompAuthInterceptor authInterceptor) {
         this.allowedOrigins = allowedOrigins;
+        this.authInterceptor = authInterceptor;
+    }
+
+    @Override
+    public void configureClientInboundChannel(ChannelRegistration registration) {
+        registration.interceptors(authInterceptor);
     }
 
     @Override
@@ -30,10 +39,11 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
 
     @Override
     public void configureMessageBroker(MessageBrokerRegistry registry) {
-        registry.enableSimpleBroker("/topic")
+        registry.enableSimpleBroker("/topic", "/queue")
                 .setHeartbeatValue(new long[]{10_000, 10_000})
                 .setTaskScheduler(heartbeatScheduler());
         registry.setApplicationDestinationPrefixes("/app");
+        registry.setUserDestinationPrefix("/user");
         // The outbound channel is a thread pool; without this, a subscriber may receive seq 7 before seq 5.
         registry.setPreservePublishOrder(true);
     }

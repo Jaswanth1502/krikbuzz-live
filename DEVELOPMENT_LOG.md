@@ -91,3 +91,10 @@
 - `PredictionScoring` pure rules; `LeaderboardService` with `INSERT … ON CONFLICT` upserts and `RANK()` ranking.
 - Importer now records the winner of completed real matches when the status text starts with "<team> won".
 - Result: 101 backend tests pass.
+
+## 2026-12-21 — Stage 10
+- `chat`: `ChatService` (sanitize → rate-limit → moderate → persist → after-commit broadcast), `ChatModerator`
+  chain (`RuleBasedChatModerator`; AI moderator plugs in at Stage 11), `ChatRateLimiter`, REST + STOMP controller,
+  admin moderation endpoints.
+- `StompAuthInterceptor`: JWT on STOMP CONNECT; user destinations for per-sender errors.
+- Result: 106 backend tests pass (all chat tests passed on first run).

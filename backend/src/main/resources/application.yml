@@ -63,3 +63,7 @@ krikbuzz:
   realtime:
     # true when running more than one backend instance: events are relayed through Redis Pub/Sub
     redis-relay: ${REALTIME_REDIS_RELAY:false}
+  chat:
+    max-messages: 5          # per user per window
+    window-seconds: 10
+    blocked-words: ${KRIKBUZZ_CHAT_BLOCKED_WORDS:}

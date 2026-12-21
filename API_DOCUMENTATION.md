@@ -78,6 +78,17 @@ Delivery payload: `{kind:"DELIVERY", bowlerId, strikerId, nonStrikerId, batRuns,
 
 `PredictionResponse`: `{id, matchId, type, value, status (OPEN, LOCKED, WON, LOST, VOID), pointsAwarded, lockedAt, settledAt, createdAt}`
 
+## Fan chat
+
+| Method | Path | Auth | Notes |
+|---|---|---|---|
+| GET | `/api/v1/matches/{id}/chat?before=&limit=50` | public | visible messages, newest first |
+| POST | `/api/v1/matches/{id}/chat` | user | `{content}` (≤ 500) → 201 `ChatMessageView` · 400 rejected · 429 rate limited |
+| GET | `/api/v1/admin/chat/flagged` | ADMIN | flagged messages with reasons |
+| POST | `/api/v1/admin/chat/messages/{id}/hide` · `/approve` | ADMIN | `{reason?}` |
+
+`ChatMessageView`: `{id, matchId, userId, username, displayName, content, status, createdAt}`
+
 ## WebSocket (STOMP)
 
 Endpoint: `ws://<host>/ws` (STOMP 1.2, heartbeats 10s). No login needed to subscribe.
@@ -85,6 +96,9 @@ Endpoint: `ws://<host>/ws` (STOMP 1.2, heartbeats 10s). No login needed to subsc
 | Destination | Content |
 |---|---|
 | `/topic/matches/{id}` | `LiveMessage {matchId, sequence, type, payload, score}` for every committed event |
+| `/topic/matches/{id}/chat` | `ChatEvent {kind: MESSAGE\|REMOVED, message, removedId}` |
+| `/user/queue/errors` | `{error}` for your own failed STOMP sends |
+| SEND `/app/matches/{id}/chat` | `{content}`; needs `Authorization: Bearer <jwt>` header on CONNECT |
 
 `score` = `{phase, innings, battingTeamId, runs, wickets, overs, target, strikerId, nonStrikerId, bowlerId, freeHit, result, providerStatus}`.
 

@@ -14,8 +14,9 @@ _Last updated: 2026-12-21_
 | 7 | Scoring engine and event persistence | ✅ Done |
 | 8 | WebSocket real-time system | ✅ Done |
 | 9 | Prediction and leaderboard | ✅ Done |
-| 10 | Fan chat | ⏳ Next |
-| 11–16 | See ARCHITECTURE.md §Stages | Not started |
+| 10 | Fan chat | ✅ Done |
+| 11 | Gemini integration | ⏳ Next |
+| 12–16 | See ARCHITECTURE.md §Stages | Not started |
 
 ## Stage 1 acceptance (verified 2026-12-21)
 
@@ -143,6 +144,18 @@ Test fixtures are synthetic, shaped after the published schema, and labelled as 
 | Real matches: winner prediction only; winner taken from "<team> won …" status text, otherwise void | ✅ |
 | Crowd split for match winner, personal history | ✅ |
 | Backend `./mvnw verify` | ✅ 101 tests, 0 failures |
+
+## Stage 10 acceptance (verified 2026-12-21)
+
+| Check | Result |
+|---|---|
+| Post via REST or STOMP `SEND /app/matches/{id}/chat`; broadcast on `/topic/matches/{id}/chat` after commit | ✅ real client tests |
+| Login required to send (JWT on STOMP CONNECT); invalid token refused; anonymous gets error on `/user/queue/errors` | ✅ |
+| History (newest first, `before` cursor), only visible messages | ✅ |
+| Rules: no links, floods, shouting, empty, > 500 chars; blocklist flags for review | ✅ |
+| Rate limit 5 messages / 10 s per user → 429 | ✅ |
+| Admin: flagged queue, approve (broadcast), hide (REMOVED event) | ✅ |
+| Backend `./mvnw verify` | ✅ 106 tests, 0 failures |
 
 ## Pending / blockers
 

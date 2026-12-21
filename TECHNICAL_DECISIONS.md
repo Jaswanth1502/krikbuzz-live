@@ -37,3 +37,5 @@
 | TD-33 | 2026-12-21 | Points: winner 10, top scorer 25, top wicket-taker 25, first-innings score 30/20/10 within 5/10/20 | Harder calls earn more; simple to explain in the UI. |
 | TD-34 | 2026-12-21 | Ties and unknowable outcomes are VOID and do not count toward accuracy | Fairness; real matches lack player stats on the free plan. |
 | TD-35 | 2026-12-21 | Lock and settle run synchronously in the status-change transaction | A prediction can never slip in after the start, and settlement cannot be half-applied. |
+| TD-36 | 2026-12-21 | Chat rate limit is in-process | Per-instance limits are acceptable for chat; move to Redis if abuse appears across instances. |
+| TD-37 | 2026-12-21 | Blocked words FLAG (hidden, admin review) rather than silently drop | Fewer false positives reach users as hard failures; moderators see context. |
