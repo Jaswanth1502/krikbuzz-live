@@ -24,7 +24,8 @@ createuser -P krikbuzz && createdb -O krikbuzz krikbuzz && createdb -O krikbuzz 
 ## 4. Backend
 ```bash
 cd backend
-POSTGRES_PASSWORD=... ./mvnw spring-boot:run   # http://localhost:8080/api/v1/info
+export POSTGRES_PASSWORD=... JWT_SECRET=$(openssl rand -base64 48)
+./mvnw spring-boot:run       # http://localhost:8080/api/v1/info
 ./mvnw verify                # tests
 ```
 

@@ -7,8 +7,9 @@ _Last updated: 2026-12-21_
 | 0 | Inspect repository | ✅ Done (greenfield, see docs/STAGE0_REPORT.md) |
 | 1 | Architecture and development environment | ✅ Done |
 | 2 | Backend foundation and database | ✅ Done |
-| 3 | Authentication and authorization | ⏳ Next |
-| 4–16 | See ARCHITECTURE.md §Stages | Not started |
+| 3 | Authentication and authorization | ✅ Done |
+| 4 | Teams, players and match management | ⏳ Next |
+| 5–16 | See ARCHITECTURE.md §Stages | Not started |
 
 ## Stage 1 acceptance (verified 2026-12-21)
 
@@ -31,6 +32,18 @@ _Last updated: 2026-12-21_
 | Error responses (RFC 7807 problem JSON) | ✅ 4 tests |
 | Backend `./mvnw verify` | ✅ 16 tests, 0 failures |
 | Backend starts and connects to PostgreSQL | ✅ `/actuator/health` UP with DB |
+
+## Stage 3 acceptance (verified 2026-12-21)
+
+| Check | Result |
+|---|---|
+| Register, login (username or email), refresh, logout | ✅ integration tests + live smoke test |
+| Passwords stored with bcrypt; refresh tokens stored as SHA-256 hashes only | ✅ |
+| Refresh rotation; reuse of a rotated token revokes all of the user's tokens | ✅ test |
+| `/api/v1/users/me` needs a token (401 without), `/api/v1/admin/**` needs ADMIN (403 for USER) | ✅ tests + live |
+| Tampered JWT rejected | ✅ test |
+| Startup refuses a missing/short `JWT_SECRET` | ✅ unit test + live check |
+| Backend `./mvnw verify` | ✅ 27 tests, 0 failures |
 
 ## Pending / blockers
 

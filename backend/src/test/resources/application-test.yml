@@ -6,3 +6,7 @@ spring:
     password: ${TEST_DB_PASSWORD:krikbuzz_local_dev}
   flyway:
     clean-disabled: false
+krikbuzz:
+  security:
+    jwt:
+      secret: test-only-secret-not-for-production-0123456789abcdef

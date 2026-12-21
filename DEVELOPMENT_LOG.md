@@ -22,3 +22,13 @@
 - `GlobalExceptionHandler` returning RFC 7807 problem JSON (404, 409, 400 with field errors); no stack traces leaked.
 - Tests run on real PostgreSQL (profile `test`, DB `krikbuzz_test`); CI gets a Postgres service container.
 - Result: 16 backend tests pass; app starts against dev DB, Flyway applies V1, health UP.
+
+## 2026-12-21 — Stage 3
+- Spring Security (stateless) + OAuth2 resource server with HS256 JWTs signed by `JWT_SECRET` (min 32 bytes, fail-fast).
+- Access token 15 min (claims: sub=user id, username, roles); opaque refresh token 14 days, stored hashed, rotated on use.
+- Endpoints: register, login, refresh, logout, `GET/PATCH /users/me`, `GET /admin/users` (ADMIN).
+- Optional bootstrap admin from `ADMIN_EMAIL` / `ADMIN_PASSWORD` (never overwrites an existing user).
+- 401/403 returned as problem JSON; CORS moved into Spring Security.
+- Bug found and fixed: the bulk "revoke all tokens" update left stale entities in the persistence context, so a revoked
+  token still worked within the same transaction. Fixed with `@Modifying(flushAutomatically, clearAutomatically)`.
+- Result: 27 backend tests pass; live smoke test (register → me → 403 on admin) passed.
