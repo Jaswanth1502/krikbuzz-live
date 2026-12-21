@@ -1,0 +1,16 @@
+package com.krikbuzz.match;
+
+public enum MatchEventType {
+    MATCH_CREATED,
+    TOSS,
+    MATCH_STARTED,
+    INNINGS_STARTED,
+    DELIVERY,
+    OVER_COMPLETED,
+    INNINGS_COMPLETED,
+    MATCH_PAUSED,
+    MATCH_RESUMED,
+    MATCH_COMPLETED,
+    SCORE_SNAPSHOT,
+    STATUS_CHANGED
+}

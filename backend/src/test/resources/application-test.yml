@@ -1,0 +1,8 @@
+# Tests run against a real PostgreSQL (local service or the CI service container).
+spring:
+  datasource:
+    url: ${TEST_DB_URL:jdbc:postgresql://localhost:5432/krikbuzz_test}
+    username: ${TEST_DB_USER:krikbuzz}
+    password: ${TEST_DB_PASSWORD:krikbuzz_local_dev}
+  flyway:
+    clean-disabled: false

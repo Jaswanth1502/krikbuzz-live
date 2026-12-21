@@ -9,6 +9,16 @@ Base path: `/api/v1`. JSON everywhere.
 | GET | `/api/v1/info` | none | `{ "service": "krikbuzz-backend", "version": "…" }` |
 | GET | `/actuator/health` | none | `{ "status": "UP" }` |
 
+## Error format
+
+All errors are RFC 7807 problem JSON:
+
+```json
+{ "type": "about:blank", "title": "Not Found", "status": 404, "detail": "Match 42 not found", "instance": "/api/v1/matches/42" }
+```
+
+Validation errors (400) add `"errors": { "field": "message" }`. Conflicts (duplicates, concurrent edits) return 409.
+
 ## ML service (port 8000)
 
 | Method | Path | Description |

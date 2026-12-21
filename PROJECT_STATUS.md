@@ -6,8 +6,9 @@ _Last updated: 2026-12-21_
 |---|---|---|
 | 0 | Inspect repository | ✅ Done (greenfield, see docs/STAGE0_REPORT.md) |
 | 1 | Architecture and development environment | ✅ Done |
-| 2 | Backend foundation and database | ⏳ Next |
-| 3–16 | See ARCHITECTURE.md §Stages | Not started |
+| 2 | Backend foundation and database | ✅ Done |
+| 3 | Authentication and authorization | ⏳ Next |
+| 4–16 | See ARCHITECTURE.md §Stages | Not started |
 
 ## Stage 1 acceptance (verified 2026-12-21)
 
@@ -19,6 +20,17 @@ _Last updated: 2026-12-21_
 | `docker compose config` | ✅ valid |
 | `docker compose up` | ⚠️ not run: no Docker daemon in the build container. Postgres 16 and Redis 7 verified natively instead. |
 | CI workflow | ⚠️ written, not yet run (no GitHub repository yet) |
+
+## Stage 2 acceptance (verified 2026-12-21)
+
+| Check | Result |
+|---|---|
+| Flyway V1 applies on empty PostgreSQL 16 | ✅ 18 tables + history, at startup and in tests |
+| Hibernate `ddl-auto=validate` against Flyway schema | ✅ context starts, so all 18 mappings match |
+| Constraints (FK, unique, check) enforced | ✅ 10 integration tests on real PostgreSQL |
+| Error responses (RFC 7807 problem JSON) | ✅ 4 tests |
+| Backend `./mvnw verify` | ✅ 16 tests, 0 failures |
+| Backend starts and connects to PostgreSQL | ✅ `/actuator/health` UP with DB |
 
 ## Pending / blockers
 

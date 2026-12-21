@@ -13,14 +13,22 @@ cp .env.example .env   # set POSTGRES_PASSWORD at minimum
 docker compose up -d   # postgres:5432, redis:6379
 ```
 
-## 3. Backend
+## 3. Test database
+Backend tests need a PostgreSQL database `krikbuzz_test`. Defaults: `localhost:5432`, user `krikbuzz`,
+password `krikbuzz_local_dev` (local-only). Override with `TEST_DB_URL`, `TEST_DB_USER`, `TEST_DB_PASSWORD`.
+
+```bash
+createuser -P krikbuzz && createdb -O krikbuzz krikbuzz && createdb -O krikbuzz krikbuzz_test
+```
+
+## 4. Backend
 ```bash
 cd backend
-./mvnw spring-boot:run       # http://localhost:8080/api/v1/info
+POSTGRES_PASSWORD=... ./mvnw spring-boot:run   # http://localhost:8080/api/v1/info
 ./mvnw verify                # tests
 ```
 
-## 4. Frontend
+## 5. Frontend
 ```bash
 cd frontend
 npm install
@@ -28,7 +36,7 @@ npm run dev                  # http://localhost:5173 (proxies /api to :8080)
 npm test
 ```
 
-## 5. ML service
+## 6. ML service
 ```bash
 cd ml-service
 python -m venv .venv && . .venv/bin/activate

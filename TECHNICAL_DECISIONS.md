@@ -10,3 +10,7 @@
 | TD-6 | 2026-12-21 | CricketData base `https://api.cricapi.com/v1`, `apikey` query param | From CricketData's OpenAPI descriptions (apis.io). To re-verify against the dashboard docs after registration. Ball-by-ball path not yet verified. |
 | TD-7 | 2026-12-21 | Secrets only via environment variables; `.env` git-ignored; `.env.example` committed | Never hardcode keys. |
 | TD-8 | 2026-12-21 | CI uses Python 3.12; local container has 3.13 | Widest wheel support for XGBoost in CI. |
+| TD-9 | 2026-12-21 | Backend tests use a real PostgreSQL (local service / CI service container), not H2 | JSONB, partial/functional indexes and CHECK constraints must be tested on the real engine. Testcontainers can replace this when a Docker daemon is available. |
+| TD-10 | 2026-12-21 | Enum columns as VARCHAR + CHECK, `@Enumerated(STRING)` | Readable data, additive migrations. |
+| TD-11 | 2026-12-21 | `MatchEvent` and `MatchState` live in package `match` | They belong to the match aggregate; `scoring` stays pure. |
+| TD-12 | 2026-12-21 | Added table `api_usage` beyond the 17 required entities | CricketData quota is 100 hits/day; usage must be persisted across restarts. |

@@ -13,3 +13,12 @@
 - ML service: FastAPI app, `/health`, `/models` (all models honestly `trained=false`). 2 pytest tests pass.
 - Infra: docker-compose (Postgres 16, Redis 7, healthchecks), `.env.example`, `.gitignore`, GitHub Actions CI.
 - Issue: Vite template removal via glob was blocked by a safety check; removed template files individually instead.
+
+## 2026-12-21 — Stage 2
+- Added Spring Data JPA, Flyway (+ PostgreSQL module) and the PostgreSQL driver.
+- V1 migration: 18 tables (17 required entities + `api_usage` for CricketData quota tracking), FKs, unique and check constraints, indexes.
+- JPA entities for all tables with `IdEntity` / `BaseEntity` / `AuditableEntity` base classes, JSONB mapping for event payloads and match state, optimistic locking on `Match` and `MatchState`.
+- Repositories, including replay query (`sequence > ?` ordered) and max-sequence lookup.
+- `GlobalExceptionHandler` returning RFC 7807 problem JSON (404, 409, 400 with field errors); no stack traces leaked.
+- Tests run on real PostgreSQL (profile `test`, DB `krikbuzz_test`); CI gets a Postgres service container.
+- Result: 16 backend tests pass; app starts against dev DB, Flyway applies V1, health UP.
