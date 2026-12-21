@@ -20,7 +20,7 @@ _Last updated: 2026-12-21_
 | 13 | Frontend pages | ✅ Done |
 | 14 | Frontend–backend integration | ✅ Done |
 | 15 | Integration testing and debugging | ✅ Done |
-| 16 | Docker and deployment | ⏳ Next |
+| 16 | Docker and deployment | ✅ Done · ⚠️ full compose run waits on CI (registry blocked here) |
 
 ## Stage 1 acceptance (verified 2026-12-21)
 
@@ -163,7 +163,7 @@ Test fixtures are synthetic, shaped after the published schema, and labelled as 
 
 ## Pending / blockers
 
-- **GitHub repository not chosen yet.** Code lives in a temporary container plus a backup in project files.
+- Repository: private `Jaswanth1502/krikbuzz-live`, branch `develop`. No pull request to `main` yet, so CI has not run.
 - CricketData account + API key (Stage 5 live verification).
 - Ball-by-ball endpoint path still unverified; real matches use score snapshots until it is confirmed.
 - Gemini API key (Stage 11).
@@ -241,3 +241,47 @@ charts); chat and Ask pages scrolled the whole page instead of the message box; 
 | Playwright end-to-end on the running stack | ✅ 3 tests (guards; live match across all tabs and two-user chat; prediction lock, settle and leaderboard) |
 | Postman / Newman contract smoke | ✅ 20 requests, 29 assertions |
 | k6 load (50 HTTP readers + 50 WebSocket followers) | ✅ p95 ≤ 40 ms, 0 errors; see `loadtest/RESULTS.md` |
+
+## Stage 16 acceptance (verified 2026-12-21)
+
+| Check | Result |
+|---|---|
+| Dockerfiles for backend, ML service, web; `.dockerignore`s; `vercel.json` | ✅ |
+| Images build | ✅ backend 434 MB, web 94 MB, ML 929 MB (build stages fed from host-built artifacts, see below) |
+| Containers start healthy and work together | ✅ against host PostgreSQL/Redis: API via nginx, SPA deep link, WebSocket 101, signup, win probability from the ML container |
+| `docker compose up` of the full stack | ⚠️ not run here: Docker Hub returned 429 for `postgres`/`redis`, the mirror is blocked by this sandbox's network. The new CI `docker` job runs it |
+| In-image build stages (Maven/npm/pip inside Docker) | ⚠️ not run here: containers have no network route in this sandbox. CI `docker` job runs them |
+| CI workflow valid; compose config valid | ✅ (`docker compose config`, YAML parse) |
+| Deployment documented | ✅ `DEPLOYMENT.md` |
+
+## Final acceptance criteria
+
+| # | Criterion | Status | Evidence |
+|---|---|---|---|
+| 1 | Frontend starts | ✅ | Vite dev server and nginx image both served the app |
+| 2 | Backend starts | ✅ | Host JVM and Docker image, health UP |
+| 3 | PostgreSQL connects | ✅ | Flyway V1–V3 applied, Hibernate validate passes |
+| 4 | Authentication works | ✅ | AuthIntegrationTest (10), Playwright guards, signup through nginx |
+| 5 | Demo matches can be created | ✅ | SimulatorIntegrationTest, admin UI in Playwright |
+| 6 | Simulator generates valid events | ✅ | ScoringEngineTest (28), SimulatorIntegrationTest |
+| 7 | Scores update correctly | ✅ | Engine tests; scorecard equals career stats test |
+| 8 | WebSocket broadcasts events | ✅ | LiveUpdatesIntegrationTest, RedisRelayIntegrationTest, k6 150 WS sessions |
+| 9 | Events are persisted | ✅ | EventPipelineIntegrationTest |
+| 10 | Reconnect and replay work | ✅ | `afterSeq` replay tests, `useLiveMatch` test |
+| 11 | CricketData tested when credentials are available | ⚠️ | Client tested against recorded-shape stubs only; **no API key available**, so the live API is unverified |
+| 12 | Predictions submit and lock | ✅ | PredictionIntegrationTest, Playwright |
+| 13 | Leaderboard calculations work | ✅ | PredictionScoringTest, Playwright |
+| 14 | Gemini works with proper error handling | ⚠️ | Error handling tested (stub server, 503 when unconfigured); **no API key**, so a live Gemini call is unverified |
+| 15 | ML service returns evaluated predictions | ✅ | Models trained and tested on held-out 2025+ matches, see `ml-service/evaluation/MODEL_REPORT.md` |
+| 16 | Frontend integrated with backend endpoints | ✅ | All 17 pages driven in Chrome, Playwright 3, Newman 20 requests |
+| 17 | Automated tests pass | ✅ | Backend 126, frontend 22, ML 8, Playwright 3, Newman 29 assertions, k6 thresholds |
+| 18 | Deployment configuration documented | ✅ | `DEPLOYMENT.md`, `docker-compose.yml`, CI `docker` job |
+
+### External dependencies blocking final production verification
+
+1. **CricketData.org API key**: needed to verify real match ingestion (criterion 11) and the still-unconfirmed
+   ball-by-ball endpoint. Until then, real matches use score snapshots.
+2. **Gemini API key**: needed for a live call (criterion 14).
+3. **First CI run**: CI triggers on `main`, `develop` and pull requests; its `docker` job is the first full in-Docker
+   build and compose run, which this sandbox could not do (Docker Hub rate limit, blocked registry mirror).
+4. **Hosting accounts** (Vercel, container host, managed PostgreSQL/Redis): no production deployment has been made.

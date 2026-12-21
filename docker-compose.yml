@@ -1,4 +1,8 @@
-# Local development infrastructure. App services get Dockerfiles in Stage 16.
+# Full local stack: PostgreSQL, Redis, backend, ML service and the web app.
+#   cp .env.example .env   # set POSTGRES_PASSWORD and JWT_SECRET at minimum
+#   docker compose up --build
+# Web app: http://localhost:8081  ·  API: http://localhost:8080  ·  ML: http://localhost:8000
+# Infrastructure only (for running the apps from source): docker compose up postgres redis
 services:
   postgres:
     image: postgres:16-alpine
@@ -25,6 +29,46 @@ services:
       interval: 5s
       timeout: 3s
       retries: 10
+
+  ml-service:
+    build: ./ml-service
+    ports:
+      - "8000:8000"
+
+  backend:
+    build: ./backend
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+      ml-service: { condition: service_healthy }
+    environment:
+      DB_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB:-krikbuzz}
+      POSTGRES_USER: ${POSTGRES_USER:-krikbuzz}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      REDIS_HOST: redis
+      REALTIME_REDIS_RELAY: ${REALTIME_REDIS_RELAY:-false}
+      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET (at least 32 bytes) in .env}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-}
+      ADMIN_USERNAME: ${ADMIN_USERNAME:-admin}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:8081}
+      CRICKETDATA_API_KEY: ${CRICKETDATA_API_KEY:-}
+      CRICKETDATA_POLLING_ENABLED: ${CRICKETDATA_POLLING_ENABLED:-false}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-3.8-flash}
+      GEMINI_COMMENTARY_ENABLED: ${GEMINI_COMMENTARY_ENABLED:-false}
+      GEMINI_MODERATION_ENABLED: ${GEMINI_MODERATION_ENABLED:-false}
+      KRIKBUZZ_CHAT_BLOCKED_WORDS: ${KRIKBUZZ_CHAT_BLOCKED_WORDS:-}
+      ML_SERVICE_URL: http://ml-service:8000
+    ports:
+      - "8080:8080"
+
+  web:
+    build: ./frontend
+    depends_on:
+      backend: { condition: service_healthy }
+    ports:
+      - "8081:80"
 
 volumes:
   pgdata:

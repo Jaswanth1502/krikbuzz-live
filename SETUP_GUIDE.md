@@ -13,8 +13,10 @@ automatically.
 
 ## 2. Infrastructure
 ```bash
-docker compose up -d   # postgres:5432, redis:6379
+docker compose up -d postgres redis   # postgres:5432, redis:6379 for local development
 ```
+To run the whole application in containers instead (web on http://localhost:8081), set `JWT_SECRET` in `.env`
+and run `docker compose up -d --build --wait`. See [DEPLOYMENT.md](DEPLOYMENT.md).
 
 ## 3. Test database
 Backend tests need a PostgreSQL database `krikbuzz_test`. Defaults: `localhost:5432`, user `krikbuzz`,

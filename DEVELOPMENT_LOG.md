@@ -148,3 +148,18 @@
   Newman), `loadtest/` k6 script. k6 was built from source with `go install go.k6.io/k6@v1.8.3` because GitHub release
   downloads are blocked here.
 - Results: backend 126, frontend 22, ML 8, Playwright 3, Newman 29 assertions, k6 thresholds all met.
+
+## 2026-12-21 — Stage 16
+- Added multi-stage Dockerfiles for backend, ML service and web (nginx serving the SPA and proxying `/api`, `/ws`),
+  `.dockerignore` files, `frontend/vercel.json`, and a full-stack `docker-compose.yml` with health-gated startup.
+- ML image was 1.97 GB because `xgboost` pulls NVIDIA NCCL; switched to `xgboost-cpu` (929 MB). ML tests still pass.
+- Backend: `PORT` fallback for container hosts, Redis username/TLS settings for managed Redis.
+- CI now also runs on `develop` and has a `docker` job that builds the images, starts the compose stack and
+  smoke-tests it. Python in CI raised to 3.13 to match the image.
+- Verification here: all three images built (backend 434 MB, web 94 MB, ML 929 MB). Docker Hub rate-limited
+  (429) the `postgres` and `redis` images and the ECR mirror is blocked by this sandbox's network, so the containers
+  were run against the host's PostgreSQL and Redis with host networking: all three healthy, `/api/v1/info` through
+  nginx, SPA deep link 200, WebSocket upgrade 101 through nginx, signup, match list, win probability from the ML
+  container, AI status. The in-image build stages (Maven, npm, pip inside Docker) could not run here because
+  containers have no route to the proxy; the new CI job covers them.
+- Wrote `DEPLOYMENT.md`.

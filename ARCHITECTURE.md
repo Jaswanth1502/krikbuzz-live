@@ -39,6 +39,12 @@ components, pages, layouts, services (Axios), hooks, store (Zustand), context, r
 app (FastAPI), models (versioned artifacts), training, datasets (Cricsheet), evaluation, tests.
 Every model reports `trained` and `evaluated`; nothing is presented as evaluated until it is.
 
+## Deployment
+
+Three images (`backend/`, `ml-service/`, `frontend/` nginx) plus managed PostgreSQL and Redis. The frontend can also
+be a static Vercel deployment talking to the backend over `VITE_API_BASE_URL` / `VITE_WS_URL`. With more than one
+backend instance, the Redis relay fans live events out across instances. Details: `DEPLOYMENT.md`.
+
 ## Stages
 
 0 Inspect · 1 Environment · 2 Backend + DB · 3 Auth · 4 Teams/players/matches · 5 CricketData · 6 Simulator ·

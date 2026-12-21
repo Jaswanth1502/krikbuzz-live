@@ -19,12 +19,15 @@ spring:
     redis:
       host: ${REDIS_HOST:localhost}
       port: ${REDIS_PORT:6379}
+      username: ${REDIS_USERNAME:}
       password: ${REDIS_PASSWORD:}
+      ssl:
+        enabled: ${REDIS_SSL:false}   # true for managed Redis that requires TLS (rediss://)
   flyway:
     enabled: true
     locations: classpath:db/migration
 server:
-  port: ${SERVER_PORT:8080}
+  port: ${SERVER_PORT:${PORT:8080}}   # PORT is set by most container hosts
   error:
     include-stacktrace: never
 management:

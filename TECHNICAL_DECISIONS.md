@@ -52,3 +52,7 @@
 | TD-48 | 2026-12-21 | Match centre is one route with nested tabs sharing one `useLiveMatch` | One live subscription per match view; tabs never disagree about the score. |
 | TD-49 | 2026-12-21 | Player stats computed on read from `deliveries` (no stats table) | Always consistent with the event log; volumes are small. Add a materialised view if it gets slow. |
 | TD-50 | 2026-12-21 | Chat is sent over REST, received over STOMP | REST gives clear per-request errors (rate limit, moderation); STOMP is used for fan-out. |
+| TD-51 | 2026-12-21 | ML image installs `xgboost-cpu` instead of `xgboost` | The default Linux wheel pulls the CUDA NCCL library (≈1 GB) that inference never uses; the image dropped from 1.97 GB to 929 MB. Same API and model format. |
+| TD-52 | 2026-12-21 | Multi-stage Dockerfiles, non-root runtime users, JRE-only and slim runtime bases, health checks in every image | Small attack surface; compose and hosts can gate startup on health. |
+| TD-53 | 2026-12-21 | In Docker the web container's nginx proxies `/api` and `/ws` to the backend | One origin for the browser, so no CORS or WebSocket origin issues in the container setup. Vercel uses explicit API/WS URLs instead. |
+| TD-54 | 2026-12-21 | Backend honours `PORT` when `SERVER_PORT` is unset; Redis TLS via `REDIS_SSL` | Works on common container hosts and managed Redis without code changes. |

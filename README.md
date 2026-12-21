@@ -9,4 +9,4 @@ fan predictions and chat, Gemini AI commentary, and ML win-probability models.
 | Frontend | `frontend/` | React 19, Vite, Tailwind CSS 4 |
 | ML service | `ml-service/` | Python, FastAPI, scikit-learn, XGBoost |
 
-Start with [SETUP_GUIDE.md](SETUP_GUIDE.md). Progress is tracked in [PROJECT_STATUS.md](PROJECT_STATUS.md).
+Start with [SETUP_GUIDE.md](SETUP_GUIDE.md); deployment is in [DEPLOYMENT.md](DEPLOYMENT.md). Progress is tracked in [PROJECT_STATUS.md](PROJECT_STATUS.md).
