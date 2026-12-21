@@ -6,6 +6,7 @@ public enum MatchEventType {
     MATCH_STARTED,
     INNINGS_STARTED,
     DELIVERY,
+    BATTER_IN,
     OVER_COMPLETED,
     INNINGS_COMPLETED,
     MATCH_PAUSED,

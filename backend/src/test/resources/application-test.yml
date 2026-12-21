@@ -10,3 +10,5 @@ krikbuzz:
   security:
     jwt:
       secret: test-only-secret-not-for-production-0123456789abcdef
+  simulator:
+    resume-on-startup: false

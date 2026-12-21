@@ -168,7 +168,10 @@ public final class ScoringEngine {
         if (d.batRuns() == 6) striker.sixes++;
 
         // --- bowler (byes and leg byes are not charged; wides and no-balls are)
-        BowlerStats bowler = in.bowlers.computeIfAbsent(d.bowlerId(), k -> new BowlerStats());
+        BowlerStats bowler = in.bowlers.computeIfAbsent(d.bowlerId(), k -> {
+            in.bowlingOrder.add(k);
+            return new BowlerStats();
+        });
         int charged = d.batRuns() + (wide ? 1 + d.extraRuns() : 0) + (noBall ? 1 : 0);
         bowler.runsConceded += charged;
         in.currentOverRuns += total;
@@ -260,8 +263,9 @@ public final class ScoringEngine {
             return;
         }
         require(d.dismissedId() != null, "Wicket needs the dismissed batter");
-        boolean strikerOut = d.dismissedId() == in.strikerId;
-        boolean nonStrikerOut = d.dismissedId() == in.nonStrikerId;
+        long dismissed = d.dismissedId(); // unbox: comparing two Long objects with == compares references
+        boolean strikerOut = dismissed == in.strikerId;
+        boolean nonStrikerOut = dismissed == in.nonStrikerId;
         require(strikerOut || nonStrikerOut, "Dismissed player is not at the crease");
         if (nonStrikerOut) require(EITHER_BATTER.contains(w), w + " can only dismiss the striker");
         if (x == ExtrasType.NO_BALL || in.freeHitNext) {

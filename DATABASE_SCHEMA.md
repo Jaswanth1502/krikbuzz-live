@@ -8,6 +8,7 @@ PostgreSQL 16, owned by Flyway (`backend/src/main/resources/db/migration`). Hibe
 | Version | File | Content |
 |---|---|---|
 | V1 | `V1__core_schema.sql` | All core tables below |
+| V2 | `V2__simulator.sql` | `simulator_configs`; adds `BATTER_IN` to `match_events.event_type` |
 
 ## Tables
 
@@ -30,6 +31,7 @@ PostgreSQL 16, owned by Flyway (`backend/src/main/resources/db/migration`). Hibe
 | `ai_conversations` | AIConversation (ai) | FK user, optional FK match |
 | `win_predictions` | WinPrediction (prediction) | probabilities in [0,1]; `evaluated` flag; unique (match, event_sequence, model_version) |
 | `player_predictions` | PlayerPrediction (prediction) | `evaluated` flag |
+| `simulator_configs` | SimulatorConfig (simulator) | PK/FK match (cascade); ordered XIs as JSONB; seed; ball interval 50–60000 ms |
 | `api_usage` | ApiUsage (integration.cricket) | unique (provider, usage_date) — daily quota tracking |
 
 ## Transaction boundaries (planned use)

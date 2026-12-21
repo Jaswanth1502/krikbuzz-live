@@ -24,3 +24,9 @@
 | TD-20 | 2026-12-21 | In-process TTL cache for provider responses; Redis later | Single instance today; Redis arrives with WebSocket fan-out (Stage 8). |
 | TD-21 | 2026-12-21 | Imported teams keyed by (CRICKETDATA, lower-case team name) | The documented list schema has team names but no team ids. |
 | TD-22 | 2026-12-21 | Real match status changes only on explicit provider flags (`matchStarted`/`matchEnded`) or, if absent, on the first score | Never invent match state. |
+| TD-23 | 2026-12-21 | Scoring engine built in Stage 6 | The simulator needs it to know when overs, innings and the match end. |
+| TD-24 | 2026-12-21 | Events are the source of truth; `match_states` is a cache rebuilt by replay | Enables reconnection, replay and audit. |
+| TD-25 | 2026-12-21 | Per-match write serialization via `SELECT … FOR UPDATE` on `match_states` | Sequence numbers stay gap-free even with the runner and manual steps racing. |
+| TD-26 | 2026-12-21 | Simulator randomness = f(seed, sequence) | Deterministic, testable, survives restarts without storing RNG state. |
+| TD-27 | 2026-12-21 | Simulator supports limited-overs formats only | TEST rules (follow-on, declarations, draws) are out of scope for the demo. |
+| TD-28 | 2026-12-21 | Wicket on a free hit: only run out / obstructing / handled ball, including off a wide | Laws of cricket (free hit). |

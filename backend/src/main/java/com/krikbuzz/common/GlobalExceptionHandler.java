@@ -2,6 +2,8 @@ package com.krikbuzz.common;
 
 import com.krikbuzz.auth.InvalidCredentialsException;
 import com.krikbuzz.match.InvalidMatchException;
+import com.krikbuzz.scoring.ScoringException;
+import jakarta.validation.ConstraintViolationException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -34,8 +36,8 @@ public class GlobalExceptionHandler {
         return problem(HttpStatus.UNAUTHORIZED, ex.getMessage());
     }
 
-    @ExceptionHandler(InvalidMatchException.class)
-    ProblemDetail invalidMatch(InvalidMatchException ex) {
+    @ExceptionHandler({InvalidMatchException.class, ScoringException.class})
+    ProblemDetail invalidMatch(RuntimeException ex) {
         return problem(HttpStatus.BAD_REQUEST, ex.getMessage());
     }
 
@@ -71,7 +73,7 @@ public class GlobalExceptionHandler {
     }
 
     @ExceptionHandler({HttpMessageNotReadableException.class, MethodArgumentTypeMismatchException.class,
-            IllegalArgumentException.class})
+            IllegalArgumentException.class, ConstraintViolationException.class})
     ProblemDetail badRequest(Exception ex) {
         return problem(HttpStatus.BAD_REQUEST, "Malformed request");
     }

@@ -59,7 +59,9 @@ public class MatchScoreState {
         public int currentOverRuns;
         public boolean currentOverConcededByBowler;
         public boolean freeHitNext;
+        /** Order of appearance. JSONB does not keep object key order, so the maps below are unordered. */
         public List<Long> battingOrder = new ArrayList<>();
+        public List<Long> bowlingOrder = new ArrayList<>();
         public Map<Long, BatterStats> batters = new LinkedHashMap<>();
         public Map<Long, BowlerStats> bowlers = new LinkedHashMap<>();
         public List<FallOfWicket> fallOfWickets = new ArrayList<>();

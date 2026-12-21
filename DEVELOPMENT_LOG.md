@@ -51,3 +51,19 @@
   queued requests into the next test. It now uses a thread per request.
 - Result: 53 backend tests pass. Live check not possible (no key; `api.cricapi.com` refused by the workspace proxy).
 - Live probe after the host was allowed: base URL confirmed; a bad key gives HTTP 200 + `reason: "Subscription invalid"` and echoes the key, so the client now treats "subscription" as an auth failure and never copies the body into errors. 54 tests pass.
+
+## 2026-12-21 — Stage 6
+- `scoring`: pure `ScoringEngine` + `MatchScoreState` + `ScoringEvent` (MatchStarted, InningsStarted, Delivery, BatterIn).
+  Built here because the simulator cannot run without it; Stage 7 adds projections on top.
+- `simulator`: `DeliveryGenerator` (weighted outcomes, deterministic from seed + sequence), `SimulatorService`
+  (create/start/pause/resume/step, demo teams), `SimulatorRunner` (one task per match via atomic `compute`,
+  resumes LIVE simulations on startup), admin API.
+- `match`: `MatchEventStore` (row lock on `match_states`, next sequence, engine apply, event + state in one
+  transaction, `MatchEventAppended` published), public `/state` and `/events?afterSeq=` replay endpoints.
+- V2 migration: `simulator_configs`, `BATTER_IN` event type.
+- Bugs found and fixed:
+  1. `ScoringEngine` compared two `Long` ids with `==` (reference equality), so dismissals of players with ids > 127
+     were rejected. Fixed by unboxing; regression test added with large ids.
+  2. PostgreSQL JSONB reorders object keys, so bowler order of appearance was lost. Added `bowlingOrder` list;
+     state comparisons in tests are now structural.
+- Result: 88 backend tests pass; live T20 simulation survived a backend restart and completed.

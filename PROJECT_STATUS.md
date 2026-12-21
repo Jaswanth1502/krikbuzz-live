@@ -10,8 +10,9 @@ _Last updated: 2026-12-21_
 | 3 | Authentication and authorization | ✅ Done |
 | 4 | Teams, players and match management | ✅ Done |
 | 5 | CricketData integration | ✅ Done · ⚠️ live data check waits for an API key |
-| 6 | Demo simulator | ⏳ Next |
-| 7–16 | See ARCHITECTURE.md §Stages | Not started |
+| 6 | Demo simulator (includes the pure scoring engine) | ✅ Done |
+| 7 | Scoring engine and event persistence | ⏳ Next (engine + event log done in 6; remaining: delivery/innings projections, provider snapshot events, dedupe API) |
+| 8–16 | See ARCHITECTURE.md §Stages | Not started |
 
 ## Stage 1 acceptance (verified 2026-12-21)
 
@@ -80,6 +81,24 @@ _Last updated: 2026-12-21_
 | Backend `./mvnw verify` | ✅ 54 tests, 0 failures |
 
 Test fixtures are synthetic, shaped after the published schema, and labelled as such (`src/test/resources/cricketdata/README.md`).
+
+## Stage 6 acceptance (verified 2026-12-21)
+
+| Check | Result |
+|---|---|
+| Demo teams, match creation with XIs, seed and speed | ✅ |
+| Generator separate from scoring (generator proposes, engine validates/applies) | ✅ |
+| Runs, boundaries, wickets (8 types), wides, no-balls, free hits, byes, leg byes | ✅ 28 rule tests |
+| Legal-ball counting, over progression, strike rotation, bowler limits, no consecutive overs | ✅ |
+| Batter and bowler statistics, fall of wickets | ✅ |
+| Innings transition, target, result by runs / wickets / tie | ✅ |
+| Start, pause, resume, manual step; duplicate start refused (409) | ✅ |
+| No duplicate tasks under 8 concurrent starts | ✅ test |
+| Every event persisted with contiguous sequence numbers under a row lock | ✅ |
+| Replaying the stored events reproduces the stored state exactly | ✅ test |
+| Same seed ⇒ same match; 12 different seeds all complete validly | ✅ |
+| Live run across a backend restart: resumed once, completed, 117 events with 117 distinct sequences | ✅ smoke test |
+| Backend `./mvnw verify` | ✅ 88 tests, 0 failures |
 
 ## Pending / blockers
 

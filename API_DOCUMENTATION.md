@@ -50,6 +50,32 @@ Reads are public. Writes need an ADMIN token. Lists are paged: `?page=0&size=20&
 
 Overs rules: T20 = 20, ODI = 50, TEST = none, CUSTOM = 1–50 (required).
 
+## Live match data (public)
+
+| Method | Path | Notes |
+|---|---|---|
+| GET | `/api/v1/matches/{id}/state` | `{matchId, lastSequence, state: MatchScoreState}` |
+| GET | `/api/v1/matches/{id}/events?afterSeq=0&limit=500` | events with sequence > afterSeq, oldest first: `[{sequence, type, source, occurredAt, payload}]` (payload is JSON text) |
+
+`MatchScoreState` (abridged): `{phase, oversPerInnings, homeTeamId, awayTeamId, squads, tossWinnerTeamId, tossDecision,
+innings: [{number, battingTeamId, bowlingTeamId, runs, wickets, legalBalls, extras{wides,noBalls,byes,legByes,penalty},
+target, completed, strikerId, nonStrikerId, currentBowlerId, freeHitNext, battingOrder, bowlingOrder,
+batters{id: {runs, balls, fours, sixes, out, dismissal, dismissedBy}}, bowlers{id: {legalBalls, runsConceded, wickets,
+wides, noBalls, maidens, dots}}, fallOfWickets, currentOver}], result{type, winnerTeamId, margin, text}}`.
+Use `battingOrder` / `bowlingOrder` for display order (JSON object key order is not preserved).
+
+Delivery payload: `{kind:"DELIVERY", bowlerId, strikerId, nonStrikerId, batRuns, extrasType, extraRuns, wicketType, dismissedId}`.
+
+## Admin: simulator
+
+| Method | Path | Notes |
+|---|---|---|
+| POST | `/api/v1/admin/simulator/demo-teams` | creates two labelled demo teams with 11 players → `{homeTeamId, awayTeamId}` |
+| POST | `/api/v1/admin/simulator/matches` | `{homeTeamId, awayTeamId, format (T20/ODI/CUSTOM), oversPerInnings?, venue?, homeXi?[11], awayXi?[11], seed?, ballIntervalMs? (50–60000, default 3000)}` → `MatchResponse` |
+| GET | `/api/v1/admin/simulator/matches/{id}` | `{matchId, status, lastSequence, phase, seed, ballIntervalMs, runnerActive}` |
+| POST | `…/{id}/start` · `…/pause` · `…/resume` | 409 on an invalid transition |
+| POST | `…/{id}/step?count=1` | advance manually (LIVE or PAUSED) → `{applied, lastSequence, phase, completed}` |
+
 ## Error format
 
 All errors are RFC 7807 problem JSON:

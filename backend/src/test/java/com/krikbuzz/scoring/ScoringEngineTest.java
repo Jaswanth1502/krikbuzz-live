@@ -345,6 +345,23 @@ class ScoringEngineTest {
         assertThat(om.readValue(json, ScoringEvent.class)).isEqualTo(log.get(2));
     }
 
+    @Test
+    void largePlayerIdsAreComparedByValue() {
+        // Regression: ids outside the Long cache (-128..127) were compared by reference.
+        List<Long> h = LongStream.rangeClosed(100_001, 100_011).boxed().toList();
+        List<Long> a = LongStream.rangeClosed(200_001, 200_011).boxed().toList();
+        MatchScoreState t = new MatchScoreState(20);
+        ScoringEngine.apply(t, new ScoringEvent.MatchStarted(5000, TossDecision.BAT, 5000, h, 6000, a));
+        ScoringEngine.apply(t, new ScoringEvent.InningsStarted(5000, 100_001, 100_002));
+        ScoringEngine.apply(t, new Delivery(200_011, 100_001, 100_002, 0, null, 0, WicketType.BOWLED,
+                Long.valueOf(100_001)));
+        assertThat(t.current().wickets).isEqualTo(1);
+        ScoringEngine.apply(t, new BatterIn(100_003));
+        ScoringEngine.apply(t, new Delivery(200_011, 100_003, 100_002, 1, null, 0, WicketType.RUN_OUT,
+                Long.valueOf(100_002)));
+        assertThat(t.current().batters.get(100_002L).out).isTrue();
+    }
+
     // ------------------------------------------------------------------ helpers
 
     private Innings in() {

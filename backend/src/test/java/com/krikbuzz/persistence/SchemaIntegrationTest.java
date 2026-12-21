@@ -48,8 +48,9 @@ class SchemaIntegrationTest {
     @Autowired UserRepository users;
 
     @Test
-    void flywayAppliedV1() {
-        assertThat(flyway.info().current().getVersion().getVersion()).isEqualTo("1");
+    void flywayAppliedAllMigrations() {
+        assertThat(flyway.info().pending()).isEmpty();
+        assertThat(flyway.info().current().getVersion().getVersion()).isEqualTo("2");
     }
 
     @Test

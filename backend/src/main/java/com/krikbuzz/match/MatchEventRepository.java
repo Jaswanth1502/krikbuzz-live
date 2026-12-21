@@ -1,6 +1,7 @@
 package com.krikbuzz.match;
 
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.Query;
 
 import java.util.List;
@@ -8,6 +9,9 @@ import java.util.List;
 public interface MatchEventRepository extends JpaRepository<MatchEvent, Long> {
 
     List<MatchEvent> findByMatchIdAndSequenceGreaterThanOrderBySequenceAsc(Long matchId, long afterSequence);
+
+    List<MatchEvent> findByMatchIdAndSequenceGreaterThanOrderBySequenceAsc(Long matchId, long afterSequence,
+                                                                         Pageable pageable);
 
     boolean existsByMatchIdAndSourceAndExternalEventId(Long matchId, MatchSource source, String externalEventId);
 
