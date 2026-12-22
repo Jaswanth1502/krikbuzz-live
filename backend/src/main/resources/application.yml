@@ -74,6 +74,8 @@ krikbuzz:
     # Gemini is optional. Without GEMINI_API_KEY every AI endpoint answers 503 and the rest of the app works.
     api-key: ${GEMINI_API_KEY:}
     model: ${GEMINI_MODEL:gemini-3.8-flash}
+    read-timeout: ${GEMINI_READ_TIMEOUT:60s}   # measured 5-130 s under load; the frontend waits up to 150 s
+    thinking-level: ${GEMINI_THINKING_LEVEL:low}   # Gemini 3 thinkingLevel; empty for models without it
     commentary-enabled: ${GEMINI_COMMENTARY_ENABLED:false}
     moderation-enabled: ${GEMINI_MODERATION_ENABLED:false}
     ask-per-user-per-minute: 10

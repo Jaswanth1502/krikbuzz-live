@@ -68,6 +68,12 @@ public class MatchContextBuilder {
         if (m.getVenue() != null) sb.append("VENUE: ").append(m.getVenue()).append('\n');
         sb.append("STATUS: ").append(m.getStatus()).append('\n');
         if (m.getResultText() != null) sb.append("RESULT: ").append(m.getResultText()).append('\n');
+        // real matches carry the toss on the match row (from match_info); simulated ones in the event state below
+        boolean stateHasToss = s != null && s.tossWinnerTeamId != null;
+        if (!stateHasToss && m.getTossWinner() != null && m.getTossDecision() != null) {
+            sb.append("TOSS: ").append(m.getTossWinner().getName()).append(" won and chose to ")
+                    .append(m.getTossDecision().name().toLowerCase(Locale.ROOT)).append('\n');
+        }
 
         if (s == null) return new Context(matchId, seq, sb.append("No score data yet.\n").toString());
         if (s.snapshot != null) appendSnapshot(sb, s.snapshot);

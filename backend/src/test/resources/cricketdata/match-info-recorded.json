@@ -1,0 +1,61 @@
+{
+ "data": {
+  "id": "fc296036-e2ea-4e46-8fc9-ce73269249d8",
+  "name": "Karnataka vs Kerala, Group D, Vijay Hazare Trophy Elite 2026-27",
+  "matchType": "odi",
+  "status": "Karnataka won by 6 wkts",
+  "venue": "JSCA International Stadium Complex, Ranchi",
+  "date": "2026-12-21",
+  "dateTimeGMT": "2026-12-21T03:30:00",
+  "teams": [
+   "Karnataka",
+   "Kerala"
+  ],
+  "teamInfo": [
+   {
+    "name": "Karnataka",
+    "shortname": "KAR",
+    "img": "https://g.cricapi.com/iapi/38-637897796420763611.png?w=48"
+   },
+   {
+    "name": "Kerala",
+    "shortname": "KER",
+    "img": "https://g.cricapi.com/iapi/39-637897797224429950.png?w=48"
+   }
+  ],
+  "score": [
+   {
+    "r": 221,
+    "w": 10,
+    "o": 48.4,
+    "inning": "kerala Inning 1"
+   },
+   {
+    "r": 225,
+    "w": 4,
+    "o": 47.2,
+    "inning": "Karnataka,Kerala Inning 1"
+   }
+  ],
+  "tossWinner": "kerala",
+  "tossChoice": "bat",
+  "matchWinner": "Karnataka",
+  "series_id": "b93ffb2e-968b-4940-bd81-969b2e650678",
+  "fantasyEnabled": true,
+  "bbbEnabled": false,
+  "hasSquad": false,
+  "matchStarted": true,
+  "matchEnded": true
+ },
+ "status": "success",
+ "info": {
+  "hitsToday": 6,
+  "hitsUsed": 1,
+  "hitsLimit": 100,
+  "credits": 0,
+  "server": 15,
+  "queryTime": 12.5322,
+  "s": 0,
+  "cache": 0
+ }
+}

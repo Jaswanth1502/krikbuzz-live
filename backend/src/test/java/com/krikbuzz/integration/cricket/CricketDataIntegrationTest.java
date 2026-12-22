@@ -69,6 +69,7 @@ class CricketDataIntegrationTest {
     @Autowired com.krikbuzz.match.MatchEventStore store;
     @Autowired JdbcTemplate jdbc;
     @Autowired MockMvc mvc;
+    @Autowired com.krikbuzz.ai.MatchContextBuilder aiContext;
     @Autowired TestUsers testUsers;
 
     @BeforeEach
@@ -106,8 +107,37 @@ class CricketDataIntegrationTest {
         STUB.enqueue(200, fixture());
         provider.currentMatches(CricketProvider.RequestPriority.AUTOMATIC);
         provider.currentMatches(CricketProvider.RequestPriority.AUTOMATIC);
-        provider.match("11111111-aaaa-4bbb-8ccc-000000000001", CricketProvider.RequestPriority.AUTOMATIC);
         assertThat(STUB.requests()).hasSize(1);
+        // match_info is its own call (it carries toss and winner, which currentMatches lacks), then cached
+        STUB.enqueue(200, recorded());
+        provider.match(RECORDED_ID, CricketProvider.RequestPriority.AUTOMATIC);
+        provider.match(RECORDED_ID, CricketProvider.RequestPriority.AUTOMATIC);
+        assertThat(STUB.requests()).hasSize(2);
+        assertThat(STUB.requests().get(1)).startsWith("/v1/match_info?").contains("id=" + RECORDED_ID);
+    }
+
+    @Test
+    void singleMatchSyncUsesRecordedMatchInfoWithProviderQuirks() throws Exception {
+        STUB.enqueue(200, recorded());
+        mvc.perform(post("/api/v1/admin/integrations/cricketdata/matches/" + RECORDED_ID + "/sync")
+                        .header("Authorization", testUsers.bearer(Role.ADMIN)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.created").value(1));
+        Match m = matches.findBySourceAndExternalId(MatchSource.CRICKETDATA, RECORDED_ID).orElseThrow();
+        assertThat(m.getStatus()).isEqualTo(MatchStatus.COMPLETED);
+        assertThat(m.getFormat()).isEqualTo(com.krikbuzz.match.MatchFormat.ODI);
+        assertThat(m.getTossDecision()).isEqualTo(com.krikbuzz.match.TossDecision.BAT);
+        assertThat(jdbc.queryForObject("SELECT t.name FROM matches m JOIN teams t ON t.id = m.toss_winner_team_id WHERE m.id = ?",
+                String.class, m.getId())).isEqualTo("Kerala"); // provider sent "kerala"
+        assertThat(jdbc.queryForObject("SELECT t.name FROM matches m JOIN teams t ON t.id = m.winner_team_id WHERE m.id = ?",
+                String.class, m.getId())).isEqualTo("Karnataka");
+        // innings labels are kept exactly as the provider sent them, never rewritten
+        var lines = store.currentState(m.getId()).snapshot.lines();
+        assertThat(lines).extracting(l -> l.inning()).containsExactly("kerala Inning 1", "Karnataka,Kerala Inning 1");
+        assertThat(lines.get(1).runs()).isEqualTo(225);
+        // the AI context for a real match states the toss and labels the data source
+        String ctx = aiContext.build(m.getId()).text();
+        assertThat(ctx).contains("TOSS: Kerala won and chose to bat", "DATA SOURCE: Real match data from CricketData");
     }
 
     @Test
@@ -234,6 +264,14 @@ class CricketDataIntegrationTest {
         mvc.perform(get("/api/v1/matches?source=CRICKETDATA"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.content[0].source").value("CRICKETDATA"));
+    }
+
+    static final String RECORDED_ID = "fc296036-e2ea-4e46-8fc9-ce73269249d8";
+
+    private static String recorded() throws IOException {
+        try (var in = CricketDataIntegrationTest.class.getResourceAsStream("/cricketdata/match-info-recorded.json")) {
+            return new String(in.readAllBytes(), StandardCharsets.UTF_8);
+        }
     }
 
     private static String fixture() throws IOException {

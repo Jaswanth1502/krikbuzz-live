@@ -48,6 +48,22 @@ class CricketDataUnitTest {
     }
 
     @Test
+    void parsesTossAndWinnerCaseInsensitively() throws Exception {
+        ProviderMatch m = normalizer.normalize(mapper.readTree(
+                "{\"id\":\"x\",\"teams\":[\"Karnataka\",\"Kerala\"],\"tossWinner\":\"kerala\",\"tossChoice\":\"bat\",\"matchWinner\":\"Karnataka\"}"));
+        assertThat(m.tossWinner()).isEqualTo("kerala");
+        var home = new com.krikbuzz.team.Team();
+        home.setName("Karnataka");
+        var away = new com.krikbuzz.team.Team();
+        away.setName("Kerala");
+        assertThat(ProviderMatchImporter.teamNamed(m.tossWinner(), home, away)).isSameAs(away);
+        assertThat(ProviderMatchImporter.teamNamed("Someone Else", home, away)).isNull();
+        assertThat(ProviderMatchImporter.tossDecision("bat")).isEqualTo(com.krikbuzz.match.TossDecision.BAT);
+        assertThat(ProviderMatchImporter.tossDecision("Field")).isEqualTo(com.krikbuzz.match.TossDecision.BOWL);
+        assertThat(ProviderMatchImporter.tossDecision("unknown")).isNull();
+    }
+
+    @Test
     void convertsOversNotationToBalls() {
         assertThat(new ProviderMatch.InningsScore("i", 0, 0, "19.4").legalBalls()).isEqualTo(118);
         assertThat(new ProviderMatch.InningsScore("i", 0, 0, "20").legalBalls()).isEqualTo(120);

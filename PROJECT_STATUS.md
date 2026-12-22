@@ -1,6 +1,6 @@
 # Project status
 
-_Last updated: 2026-12-21_
+_Last updated: 2026-12-22_
 
 | Stage | Name | Status |
 |---|---|---|
@@ -9,13 +9,13 @@ _Last updated: 2026-12-21_
 | 2 | Backend foundation and database | ✅ Done |
 | 3 | Authentication and authorization | ✅ Done |
 | 4 | Teams, players and match management | ✅ Done |
-| 5 | CricketData integration | ✅ Done · ⚠️ live data check waits for an API key |
+| 5 | CricketData integration | ✅ Done · verified live 2026-12-22 |
 | 6 | Demo simulator (includes the pure scoring engine) | ✅ Done |
 | 7 | Scoring engine and event persistence | ✅ Done |
 | 8 | WebSocket real-time system | ✅ Done |
 | 9 | Prediction and leaderboard | ✅ Done |
 | 10 | Fan chat | ✅ Done |
-| 11 | Gemini integration | ✅ Done · ⚠️ live Gemini call waits for an API key |
+| 11 | Gemini integration | ✅ Done · verified live 2026-12-22 |
 | 12 | ML service | ✅ Done |
 | 13 | Frontend pages | ✅ Done |
 | 14 | Frontend–backend integration | ✅ Done |
@@ -164,9 +164,8 @@ Test fixtures are synthetic, shaped after the published schema, and labelled as 
 ## Pending / blockers
 
 - Repository: private `Jaswanth1502/krikbuzz-live`, branch `develop`; CI green on all four jobs (run 50896550661). Nothing merged to `main` yet.
-- CricketData account + API key (Stage 5 live verification).
-- Ball-by-ball endpoint path still unverified; real matches use score snapshots until it is confirmed.
-- Gemini API key (Stage 11).
+- Ball-by-ball: CricketData's `match_bbb` endpoint exists but refused every match on the current list
+  (`bbbEnabled:false`, "Not able to get BBB"). Real matches stay snapshot-driven (TD-5).
 
 ## Known bugs
 
@@ -269,10 +268,10 @@ charts); chat and Ask pages scrolled the whole page instead of the message box; 
 | 8 | WebSocket broadcasts events | ✅ | LiveUpdatesIntegrationTest, RedisRelayIntegrationTest, k6 150 WS sessions |
 | 9 | Events are persisted | ✅ | EventPipelineIntegrationTest |
 | 10 | Reconnect and replay work | ✅ | `afterSeq` replay tests, `useLiveMatch` test |
-| 11 | CricketData tested when credentials are available | ⚠️ | Client tested against recorded-shape stubs only; **no API key available**, so the live API is unverified |
+| 11 | CricketData tested when credentials are available | ✅ | Live 2026-12-22: sync imported 25 real matches, one-match refresh via `match_info` set toss and winner correctly, key never logged; test fixture recorded from a real response |
 | 12 | Predictions submit and lock | ✅ | PredictionIntegrationTest, Playwright |
 | 13 | Leaderboard calculations work | ✅ | PredictionScoringTest, Playwright |
-| 14 | Gemini works with proper error handling | ⚠️ | Error handling tested (stub server, 503 when unconfigured); **no API key**, so a live Gemini call is unverified |
+| 14 | Gemini works with proper error handling | ✅ | Live 2026-12-22: Ask the Match on a real match (grounded, correct toss and result), innings summary on a demo match (all figures match the scorecard); Google 503 "high demand" surfaced as 502 `TRANSIENT` |
 | 15 | ML service returns evaluated predictions | ✅ | Models trained and tested on held-out 2025+ matches, see `ml-service/evaluation/MODEL_REPORT.md` |
 | 16 | Frontend integrated with backend endpoints | ✅ | All 17 pages driven in Chrome, Playwright 3, Newman 20 requests |
 | 17 | Automated tests pass | ✅ | Backend 126, frontend 22, ML 8, Playwright 3, Newman 29 assertions, k6 thresholds; GitHub Actions green |
@@ -280,7 +279,23 @@ charts); chat and Ask pages scrolled the whole page instead of the message box; 
 
 ### External dependencies blocking final production verification
 
-1. **CricketData.org API key**: needed to verify real match ingestion (criterion 11) and the still-unconfirmed
-   ball-by-ball endpoint. Until then, real matches use score snapshots.
-2. **Gemini API key**: needed for a live call (criterion 14).
-3. **Hosting accounts** (Vercel, container host, managed PostgreSQL/Redis): no production deployment has been made.
+1. **Hosting accounts** (Vercel, container host, managed PostgreSQL/Redis): no production deployment has been made.
+
+## Live provider verification (2026-12-22, real keys from environment variables only)
+
+| Check | Result |
+|---|---|
+| CricketData `currentMatches` through the admin sync | ✅ 25 real matches (ODI and T20) imported, 0 skipped; score lines stored as snapshots |
+| CricketData `match_info` through the new one-match refresh | ✅ toss (provider sent "kerala" in lower case) and winner set; shown on Match details |
+| API key never in logs or committed files | ✅ checked `grep` on the backend log; the provider echoes `apikey` in responses, the recorded fixture has it removed |
+| CricketData `match_bbb` | ⚠️ exists, but answered "Not able to get BBB" for a match with `bbbEnabled:false` (all current ones) |
+| Gemini Ask the Match on a real match | ✅ correct, grounded answer (toss, result, says ball-by-ball detail is unavailable) |
+| Gemini innings summary on a demo match | ✅ every figure checked against the stored scorecard |
+| Gemini insights | ⚠️ Google returned 503 "model is experiencing high demand" on three attempts; the API returned 502 `aiError: TRANSIENT` as designed |
+| Gemini latency | 5 s to 130 s for the same model on the same day; read timeout now 60 s (configurable), frontend waits 150 s for AI calls |
+
+Bugs found with the real APIs and fixed: answers were cut off because Gemini 3 thinking tokens count against
+`maxOutputTokens` (now `thinkingLevel: low` plus 1,024 tokens headroom, and a cut-off reply ends on its last full
+sentence); toss and winner were never imported because only `match_info` has them and nothing called it; the AI
+context ignored the toss of real matches; the frontend's 15 s timeout cancelled AI requests the backend later
+completed.

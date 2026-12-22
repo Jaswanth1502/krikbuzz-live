@@ -5,6 +5,7 @@ import com.krikbuzz.match.MatchLifecycle;
 import com.krikbuzz.match.MatchRepository;
 import com.krikbuzz.match.MatchSource;
 import com.krikbuzz.match.MatchStatus;
+import com.krikbuzz.match.TossDecision;
 import com.krikbuzz.team.Team;
 import com.krikbuzz.team.TeamRepository;
 import org.slf4j.Logger;
@@ -79,6 +80,15 @@ public class ProviderMatchImporter {
             m.setScheduledStart(pm.startTime());
             changed = true;
         }
+        if (m.getTossWinner() == null) {
+            Team tossWinner = teamNamed(pm.tossWinner(), m.getHomeTeam(), m.getAwayTeam());
+            TossDecision decision = tossDecision(pm.tossChoice());
+            if (tossWinner != null && decision != null) {
+                m.setTossWinner(tossWinner);
+                m.setTossDecision(decision);
+                changed = true;
+            }
+        }
         MatchStatus status = status(pm, m.getStatus());
         if (status != m.getStatus()) {
             m.setStatus(status);
@@ -86,7 +96,11 @@ public class ProviderMatchImporter {
         }
         if (status == MatchStatus.COMPLETED) {
             changed |= set(m.getResultText(), pm.statusText(), m::setResultText);
-            if (m.getWinner() == null) m.setWinner(winnerFrom(pm.statusText(), m.getHomeTeam(), m.getAwayTeam()));
+            if (m.getWinner() == null) {
+                Team winner = teamNamed(pm.matchWinner(), m.getHomeTeam(), m.getAwayTeam());
+                m.setWinner(winner != null ? winner : winnerFrom(pm.statusText(), m.getHomeTeam(), m.getAwayTeam()));
+                changed |= m.getWinner() != null;
+            }
         }
         MatchStatus before = isNew ? null : previousStatus;
         m = matches.save(m);
@@ -105,6 +119,24 @@ public class ProviderMatchImporter {
         if (Boolean.TRUE.equals(pm.started())) return MatchStatus.LIVE;
         if (pm.started() == null && !pm.scores().isEmpty() && current == MatchStatus.SCHEDULED) return MatchStatus.LIVE;
         return current;
+    }
+
+    /** Provider names can differ in case from the team list (CricketData sends e.g. "kerala" for "Kerala"). */
+    static Team teamNamed(String name, Team home, Team away) {
+        if (name == null) return null;
+        String n = name.trim();
+        if (home.getName().equalsIgnoreCase(n)) return home;
+        if (away.getName().equalsIgnoreCase(n)) return away;
+        return null;
+    }
+
+    static TossDecision tossDecision(String choice) {
+        if (choice == null) return null;
+        return switch (choice.trim().toLowerCase(Locale.ROOT)) {
+            case "bat", "batting" -> TossDecision.BAT;
+            case "bowl", "bowling", "field", "fielding" -> TossDecision.BOWL;
+            default -> null;
+        };
     }
 
     /** "India won by 5 wickets" -> India. Only an exact "<team name> won" prefix counts; otherwise unknown (null). */

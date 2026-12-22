@@ -1,9 +1,35 @@
+import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { VideoOff } from 'lucide-react'
-import { Card, Loading } from '../components/ui.jsx'
+import { RefreshCw, VideoOff } from 'lucide-react'
+import { Button, Card, Loading } from '../components/ui.jsx'
 import { useMatch } from '../context/MatchContext.jsx'
 import useAsync from '../hooks/useAsync.js'
-import { matchApi } from '../services/api.js'
+import { adminApi, matchApi } from '../services/api.js'
+import { errorMessage } from '../services/apiClient.js'
+import { isAdmin, useAuthStore } from '../store/authStore.js'
+
+/** Admin-only: re-import this real match from CricketData match_info (adds toss and winner). Uses one API call. */
+function ProviderRefresh({ match, onDone }) {
+  const [status, setStatus] = useState({ busy: false, message: null })
+  const refresh = async () => {
+    setStatus({ busy: true, message: null })
+    try {
+      await adminApi.syncCricketDataMatch(match.externalId)
+      await onDone()
+      setStatus({ busy: false, message: 'Updated from CricketData.' })
+    } catch (e) {
+      setStatus({ busy: false, message: errorMessage(e) })
+    }
+  }
+  return (
+    <div className="mt-3 flex items-center gap-3 text-sm">
+      <Button variant="ghost" onClick={refresh} disabled={status.busy}>
+        <RefreshCw className="h-4 w-4" aria-hidden="true" />{status.busy ? 'Refreshing…' : 'Refresh from CricketData'}
+      </Button>
+      {status.message && <span className="text-gray-400" role="status">{status.message}</span>}
+    </div>
+  )
+}
 
 function Row({ label, children }) {
   return (
@@ -15,7 +41,11 @@ function Row({ label, children }) {
 }
 
 export default function MatchDetailsPage() {
-  const { match, state, teamName, players } = useMatch()
+  const { match, state, teamName, players, reloadMatch } = useMatch()
+  const user = useAuthStore((s) => s.user)
+  // simulated matches keep the toss in the event state; real ones on the match itself (from match_info)
+  const tossTeamId = state?.tossWinnerTeamId ?? match.tossWinnerTeamId
+  const tossDecision = state?.tossWinnerTeamId ? state.tossDecision : match.tossDecision
   const video = useAsync(() => matchApi.video(match.id), [match.id])
   const squad = (teamId) => Object.values(players).filter((p) => p.teamId === teamId)
 
@@ -29,8 +59,9 @@ export default function MatchDetailsPage() {
         {match.venue && <Row label="Venue">{match.venue}</Row>}
         {match.scheduledStart && <Row label="Start">{new Date(match.scheduledStart).toLocaleString()}</Row>}
         <Row label="Status">{match.status}</Row>
-        {state?.tossWinnerTeamId && <Row label="Toss">{teamName(state.tossWinnerTeamId)}, chose to {state.tossDecision?.toLowerCase()}</Row>}
+        {tossTeamId && <Row label="Toss">{teamName(tossTeamId)}, chose to {tossDecision?.toLowerCase()}</Row>}
         {match.resultText && <Row label="Result">{match.resultText}</Row>}
+        {match.source === 'CRICKETDATA' && isAdmin(user) && <ProviderRefresh match={match} onDone={reloadMatch} />}
       </Card>
       <Card title="Video">
         {video.loading ? <Loading /> : (

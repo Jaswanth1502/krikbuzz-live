@@ -4,6 +4,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -36,6 +37,12 @@ public class CricketDataAdminController {
     @PostMapping("/sync")
     public ProviderMatchImporter.ImportResult syncNow() {
         return sync.syncCurrentMatches(CricketProvider.RequestPriority.MANUAL);
+    }
+
+    /** Re-imports one real match via match_info (toss, winner). {@code externalId} is the provider's match id. */
+    @PostMapping("/matches/{externalId}/sync")
+    public ProviderMatchImporter.ImportResult syncMatch(@PathVariable String externalId) {
+        return sync.syncMatch(externalId);
     }
 
     @ExceptionHandler(CricketDataException.class)

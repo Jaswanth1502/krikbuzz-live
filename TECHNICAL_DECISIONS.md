@@ -56,3 +56,6 @@
 | TD-52 | 2026-12-21 | Multi-stage Dockerfiles, non-root runtime users, JRE-only and slim runtime bases, health checks in every image | Small attack surface; compose and hosts can gate startup on health. |
 | TD-53 | 2026-12-21 | In Docker the web container's nginx proxies `/api` and `/ws` to the backend | One origin for the browser, so no CORS or WebSocket origin issues in the container setup. Vercel uses explicit API/WS URLs instead. |
 | TD-54 | 2026-12-21 | Backend honours `PORT` when `SERVER_PORT` is unset; Redis TLS via `REDIS_SSL` | Works on common container hosts and managed Redis without code changes. |
+| TD-55 | 2026-12-22 | Send `thinkingLevel: low` and add 1,024 tokens of headroom to `maxOutputTokens` | Gemini 3 counts thinking against the output limit; with 400 tokens, 384 went to thinking and answers were cut mid-sentence. Low thinking is enough for grounded match questions. |
+| TD-56 | 2026-12-22 | Toss and winner come from `match_info`, refreshed per match by an admin, not on every poll | `currentMatches` lacks them, and calling `match_info` for every listed match would spend the 100-call daily quota. |
+| TD-57 | 2026-12-22 | AI requests get a 150 s client timeout, other requests keep 15 s | Gemini answered in 5 to 130 s during live testing; a shorter client timeout discarded answers the server had paid for. |

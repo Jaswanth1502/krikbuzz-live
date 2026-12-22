@@ -73,7 +73,7 @@ The container listens on `SERVER_PORT`, else `PORT` (set by most container hosts
 | `ML_SERVICE_URL` | no | e.g. `https://ml.internal.example`; empty turns win probability and projections off |
 | `ADMIN_EMAIL`, `ADMIN_USERNAME`, `ADMIN_PASSWORD` | no | Creates the first admin on startup if it does not exist |
 | `CRICKETDATA_API_KEY`, `CRICKETDATA_POLLING_ENABLED` | no | Real match data from CricketData.org; empty = off |
-| `GEMINI_API_KEY`, `GEMINI_MODEL`, `GEMINI_COMMENTARY_ENABLED`, `GEMINI_MODERATION_ENABLED` | no | AI features; empty key = AI endpoints return 503 |
+| `GEMINI_API_KEY`, `GEMINI_MODEL`, `GEMINI_READ_TIMEOUT`, `GEMINI_THINKING_LEVEL`, `GEMINI_COMMENTARY_ENABLED`, `GEMINI_MODERATION_ENABLED` | no | AI features; empty key = AI endpoints return 503 |
 | `KRIKBUZZ_CHAT_BLOCKED_WORDS` | no | Words that send a chat message to moderator review |
 
 WebSockets: the host and any load balancer in front of the backend must allow WebSocket upgrades on `/ws` and long-lived
@@ -108,4 +108,5 @@ container.
 - [ ] Database backup taken before a release with a new migration
 - [ ] `/actuator/health` (backend) and `/health` (ML) wired to the host's health checks
 - [ ] Admin account created (bootstrap variables), then `ADMIN_PASSWORD` removed from the environment
+- [ ] API keys that were ever pasted into a chat, ticket or email are rotated before production
 - [ ] Optional providers: CricketData and Gemini keys added only when you have accounts; the app works without them

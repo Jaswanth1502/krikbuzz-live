@@ -18,6 +18,8 @@ public record GeminiProperties(
         @DefaultValue("30s") Duration readTimeout,
         @DefaultValue("1") int maxRetries,
         @DefaultValue("0.6") double temperature,
+        @DefaultValue("low") String thinkingLevel,
+        @DefaultValue("1024") int thinkingTokenHeadroom,
         @DefaultValue("false") boolean commentaryEnabled,
         @DefaultValue("false") boolean moderationEnabled,
         @DefaultValue("10") int askPerUserPerMinute) {

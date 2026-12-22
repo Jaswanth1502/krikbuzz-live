@@ -98,5 +98,7 @@ export default function useLiveMatch(matchId) {
     [match],
   )
 
-  return { match, state, events, players, name, teamName, teamShort, error, loading }
+  const reloadMatch = useCallback(() => matchApi.get(matchId).then(setMatch), [matchId])
+
+  return { match, state, events, players, name, teamName, teamShort, error, loading, reloadMatch }
 }

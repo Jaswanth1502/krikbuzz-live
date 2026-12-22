@@ -15,7 +15,7 @@ import java.util.Locale;
 /**
  * Maps CricketData match objects to {@link ProviderMatch}. Field names follow the published schema:
  * id, name, matchType, status, venue, dateTimeGMT, teams[], score[{r, w, o, inning}], and, when present,
- * matchStarted / matchEnded. Unknown or missing fields become nulls; nothing is guessed.
+ * matchStarted / matchEnded, and (match_info only) tossWinner, tossChoice, matchWinner. Unknown or missing fields become nulls; nothing is guessed.
  */
 @Component
 public class CricketDataNormalizer {
@@ -34,7 +34,8 @@ public class CricketDataNormalizer {
                 text(s, "inning"), s.path("r").asInt(0), s.path("w").asInt(0), text(s, "o"))));
         return new ProviderMatch(CricketDataClient.PROVIDER, id, text(m, "name"), format(text(m, "matchType")),
                 text(m, "status"), text(m, "venue"), gmt(text(m, "dateTimeGMT")), List.copyOf(teams),
-                List.copyOf(scores), bool(m, "matchStarted"), bool(m, "matchEnded"));
+                List.copyOf(scores), bool(m, "matchStarted"), bool(m, "matchEnded"),
+                text(m, "tossWinner"), text(m, "tossChoice"), text(m, "matchWinner"));
     }
 
     static MatchFormat format(String matchType) {

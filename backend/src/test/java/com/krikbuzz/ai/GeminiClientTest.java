@@ -35,7 +35,7 @@ class GeminiClientTest {
 
     GeminiClient client(String key, int retries) {
         var props = new GeminiProperties(stub.baseUrl(), key, "gemini-test", Duration.ofSeconds(2), Duration.ofSeconds(3),
-                retries, 0.5, false, false, 10);
+                retries, 0.5, "low", 1000, false, false, 10);
         return new GeminiClient(props, mapper, RestClient.builder());
     }
 
@@ -56,7 +56,9 @@ class GeminiClientTest {
         assertThat(body.at("/systemInstruction/parts/0/text").asText()).isEqualTo("SYS");
         assertThat(body.at("/contents/0/role").asText()).isEqualTo("user");
         assertThat(body.at("/contents/0/parts/0/text").asText()).isEqualTo("PROMPT");
-        assertThat(body.at("/generationConfig/maxOutputTokens").asInt()).isEqualTo(99);
+        // visible budget plus thinking headroom: Gemini 3 counts thinking tokens against maxOutputTokens
+        assertThat(body.at("/generationConfig/maxOutputTokens").asInt()).isEqualTo(1099);
+        assertThat(body.at("/generationConfig/thinkingConfig/thinkingLevel").asText()).isEqualTo("low");
         assertThat(body.at("/generationConfig/responseMimeType").asText()).isEqualTo("application/json");
     }
 
@@ -110,7 +112,16 @@ class GeminiClientTest {
         stub.enqueue(200, """
                 {"candidates":[{"content":{"parts":[{"text":"thinking...","thought":true},{"text":"Answer"}]},
                  "finishReason":"MAX_TOKENS"}]}""");
-        assertThat(client("k", 0).generate("s", "p", 10, false).text()).isEqualTo("Answer");
+        assertThat(client("k", 0).generate("s", "p", 10, false).text()).isEqualTo("Answer…");
+    }
+
+    @Test
+    void repliesCutByTheTokenLimitEndOnAFullSentence() {
+        assertThat(GeminiClient.trimToSentence("Karnataka chased well. They needed 222 and the target of"))
+                .isEqualTo("Karnataka chased well.");
+        assertThat(GeminiClient.trimToSentence("Complete answer.")).isEqualTo("Complete answer.");
+        assertThat(GeminiClient.trimToSentence("Short. A much longer unfinished clause that goes on and on"))
+                .isEqualTo("Short. A much longer unfinished clause that goes on and on…");
     }
 
     private void assertKind(AiException.Kind kind) {

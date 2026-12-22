@@ -48,7 +48,6 @@ public class CricketDataProvider implements CricketProvider {
         data.forEach(m -> result.add(normalizer.normalize(m)));
         List<ProviderMatch> immutable = List.copyOf(result);
         listCache.put("current", immutable, props.currentMatchesCacheTtl());
-        immutable.forEach(m -> matchCache.put(m.externalId(), m, props.matchInfoCacheTtl()));
         return immutable;
     }
 

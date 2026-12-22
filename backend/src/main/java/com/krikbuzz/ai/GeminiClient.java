@@ -80,7 +80,11 @@ public class GeminiClient {
         user.putArray("parts").addObject().put("text", prompt);
         ObjectNode cfg = root.putObject("generationConfig");
         cfg.put("temperature", props.temperature());
-        cfg.put("maxOutputTokens", maxOutputTokens);
+        // Gemini 3 models count thinking tokens against maxOutputTokens; without headroom answers get cut off
+        cfg.put("maxOutputTokens", maxOutputTokens + Math.max(0, props.thinkingTokenHeadroom()));
+        if (props.thinkingLevel() != null && !props.thinkingLevel().isBlank()) {
+            cfg.putObject("thinkingConfig").put("thinkingLevel", props.thinkingLevel().trim());
+        }
         if (json) cfg.put("responseMimeType", "application/json");
         return root.toString();
     }
@@ -106,6 +110,14 @@ public class GeminiClient {
         }
     }
 
+    /** A reply cut off by the token limit ends at its last full sentence, or is marked with an ellipsis. */
+    static String trimToSentence(String text) {
+        int end = Math.max(text.lastIndexOf(". "), Math.max(text.lastIndexOf("! "), text.lastIndexOf("? ")));
+        if (text.endsWith(".") || text.endsWith("!") || text.endsWith("?")) return text;
+        if (end >= text.length() / 3) return text.substring(0, end + 1);
+        return text + "…";
+    }
+
     Result parse(String body) {
         JsonNode root;
         try {
@@ -127,7 +139,9 @@ public class GeminiClient {
         }
         if (text.isEmpty()) throw new AiException(AiException.Kind.BAD_RESPONSE, "Gemini returned no text");
         JsonNode usage = root.path("usageMetadata");
-        return new Result(text.toString().strip(), finish, root.path("modelVersion").asText(props.model()),
+        String out = text.toString().strip();
+        if ("MAX_TOKENS".equals(finish)) out = trimToSentence(out);
+        return new Result(out, finish, root.path("modelVersion").asText(props.model()),
                 usage.path("promptTokenCount").isInt() ? usage.get("promptTokenCount").asInt() : null,
                 usage.path("candidatesTokenCount").isInt() ? usage.get("candidatesTokenCount").asInt() : null);
     }

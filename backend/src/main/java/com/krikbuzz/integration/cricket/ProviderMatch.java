@@ -11,10 +11,21 @@ import java.util.List;
  *
  * @param started null when the provider did not say
  * @param ended   null when the provider did not say
+ * @param tossWinner team name as the provider wrote it (case may differ from {@code teams}); null if not given
+ * @param tossChoice provider value such as "bat" or "bowl"; null if not given
+ * @param matchWinner team name as the provider wrote it; null if not given
  */
 public record ProviderMatch(String provider, String externalId, String name, MatchFormat format, String statusText,
                             String venue, Instant startTime, List<String> teams, List<InningsScore> scores,
-                            Boolean started, Boolean ended) {
+                            Boolean started, Boolean ended, String tossWinner, String tossChoice, String matchWinner) {
+
+    /** For payloads without toss or winner fields (e.g. CricketData currentMatches). */
+    public ProviderMatch(String provider, String externalId, String name, MatchFormat format, String statusText,
+                         String venue, Instant startTime, List<String> teams, List<InningsScore> scores,
+                         Boolean started, Boolean ended) {
+        this(provider, externalId, name, format, statusText, venue, startTime, teams, scores, started, ended,
+                null, null, null);
+    }
 
     /** One innings line, e.g. "India Inning 1": 187/6 in 19.4 overs. */
     public record InningsScore(String inning, int runs, int wickets, String overs) {

@@ -5,6 +5,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 
+import java.util.List;
 import java.util.concurrent.locks.ReentrantLock;
 
 /**
@@ -37,6 +38,14 @@ public class CricketDataSyncService {
         } finally {
             lock.unlock();
         }
+    }
+
+    /** Refreshes one match from {@code match_info}, which also carries toss and winner. Uses one manual call. */
+    public ProviderMatchImporter.ImportResult syncMatch(String externalId) {
+        ProviderMatch pm = provider.match(externalId, CricketProvider.RequestPriority.MANUAL)
+                .orElseThrow(() -> new CricketDataException(CricketDataException.Kind.BAD_RESPONSE,
+                        "CricketData returned no match for that id"));
+        return importer.importAll(List.of(pm));
     }
 
     @Scheduled(initialDelayString = "${krikbuzz.cricketdata.poll-initial-delay:60s}",

@@ -167,3 +167,16 @@
   `e2e/app.spec.js` (now limited to `src/**/*.test.*`); two AI integration tests counted or selected Gemini stub calls
   that background commentary from earlier tests could also produce; the web image health check used `localhost`,
   which is `::1` in Alpine while nginx listens on IPv4. Run 50896550661: backend, frontend, ML and docker jobs green.
+
+## 2026-12-22 — Live provider verification
+- The person supplied CricketData and Gemini keys. They were kept in an env file outside the repository and passed
+  as environment variables; nothing with a key was committed.
+- CricketData: admin sync imported 25 real matches. Found that toss and winner are only in `match_info`, which was
+  implemented but never called; added `POST /admin/integrations/cricketdata/matches/{externalId}/sync`, an admin
+  "Refresh from CricketData" button on Match details, case-insensitive team matching ("kerala"), and a test using a
+  recorded real `match_info` response. `match_bbb` refused matches with `bbbEnabled:false`.
+- Gemini: Ask the Match and innings summary verified live. Fixed truncated answers (thinking tokens),
+  toss missing from the AI context for real matches, and the frontend timeout on AI calls. Google returned 503 "high
+  demand" for insights; the error path behaved as designed.
+- Results: backend 129 tests, frontend 22, lint 0 errors, build OK; headless Chrome check of Match details and the
+  refresh button with no console errors.

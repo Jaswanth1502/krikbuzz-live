@@ -3,6 +3,10 @@ import apiClient from './apiClient.js'
 const get = (url, params) => apiClient.get(url, { params }).then((r) => r.data)
 const post = (url, body) => apiClient.post(url, body).then((r) => r.data)
 const put = (url, body) => apiClient.put(url, body).then((r) => r.data)
+// Gemini can take a minute or more under load; the backend allows 60 s per attempt plus one retry
+const AI_TIMEOUT_MS = 150000
+const aiGet = (url) => apiClient.get(url, { timeout: AI_TIMEOUT_MS }).then((r) => r.data)
+const aiPost = (url, body) => apiClient.post(url, body, { timeout: AI_TIMEOUT_MS }).then((r) => r.data)
 const patch = (url, body) => apiClient.patch(url, body).then((r) => r.data)
 
 export const authApi = {
@@ -51,10 +55,10 @@ export const chatApi = {
 
 export const aiApi = {
   status: () => get('/ai/status'),
-  ask: (matchId, question) => post(`/matches/${matchId}/ask`, { question }),
+  ask: (matchId, question) => aiPost(`/matches/${matchId}/ask`, { question }),
   commentary: (matchId) => get(`/matches/${matchId}/ai/commentary`),
-  summary: (matchId, innings) => get(`/matches/${matchId}/ai/summary/${innings}`),
-  insights: (matchId) => post(`/matches/${matchId}/ai/insights`),
+  summary: (matchId, innings) => aiGet(`/matches/${matchId}/ai/summary/${innings}`),
+  insights: (matchId) => aiPost(`/matches/${matchId}/ai/insights`),
 }
 
 export const adminApi = {
@@ -64,6 +68,7 @@ export const adminApi = {
   approveMessage: (id) => post(`/admin/chat/messages/${id}/approve`, {}),
   cricketData: () => get('/admin/integrations/cricketdata'),
   syncCricketData: () => post('/admin/integrations/cricketdata/sync'),
+  syncCricketDataMatch: (externalId) => post(`/admin/integrations/cricketdata/matches/${encodeURIComponent(externalId)}/sync`),
 }
 
 export const simulatorApi = {
