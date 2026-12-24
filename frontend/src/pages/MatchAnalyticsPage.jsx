@@ -1,12 +1,12 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Bar, BarChart, CartesianGrid, Legend, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
-import { Button, Card, EmptyState, ErrorState } from '../components/ui.jsx'
+import { Button, Card, EmptyState, ErrorState, Loading } from '../components/ui.jsx'
 import { useMatch } from '../context/MatchContext.jsx'
 import useWinProbability from '../hooks/useWinProbability.js'
-import { aiApi } from '../services/api.js'
+import { aiApi, matchApi } from '../services/api.js'
 import { errorMessage } from '../services/apiClient.js'
 import { useAuthStore } from '../store/authStore.js'
-import { deliveriesFromEvents, deliveryRuns } from '../utils/cricket.js'
+import { deliveriesFromEvents, deliveryRuns, oversToBalls, snapshotRunRate } from '../utils/cricket.js'
 import { useChartColors } from '../utils/chartColors.js'
 
 const tooltipStyle = { background: '#1b211e', border: '1px solid #262e2a', borderRadius: 8, color: '#fff' }
@@ -25,6 +25,324 @@ function overTable(balls, inningsTeams) {
     rows.set(key, row)
   }
   return [...rows.values()].sort((a, b) => a.over - b.over)
+}
+
+/** Real-stats analytics derived from CricketData's live match_scorecard (cached in Redis). */
+function ProviderScorecardAnalytics({ match, state, colors, user, insight, getInsight }) {
+  const [sc, setSc] = useState({ loading: true, data: null })
+  const [showTable, setShowTable] = useState(false)
+  const [barMode, setBarMode] = useState('batting')
+
+  useEffect(() => {
+    let cancelled = false
+    const load = () => {
+      matchApi.scorecard(match.id)
+        .then((data) => { if (!cancelled) setSc({ loading: false, data }) })
+        .catch(() => { if (!cancelled) setSc({ loading: false, data: null }) })
+    }
+    load()
+    if (match.status === 'LIVE') {
+      const id = setInterval(load, 60000)
+      return () => { cancelled = true; clearInterval(id) }
+    }
+    return () => { cancelled = true }
+  }, [match.id, match.status])
+
+  const innings = sc.data?.available ? sc.data.innings ?? [] : []
+  const snapLines = state?.snapshot?.lines ?? []
+
+  if (sc.loading) return <Loading />
+
+  if (!innings.length && !snapLines.length) {
+    return (
+      <div className="space-y-4">
+        <EmptyState>
+          {match.status === 'SCHEDULED'
+            ? 'Analytics will appear once the match starts and live scorecard stats come in.'
+            : (sc.data?.note || 'No scorecard stats available for this match yet.')}
+        </EmptyState>
+        <Card title="AI insights" action={user && <Button variant="ghost" onClick={getInsight} disabled={insight.loading}>{insight.loading ? 'Thinking…' : 'Get insights'}</Button>}>
+          {!user && <p className="text-sm text-muted">Log in to request Gemini AI insights.</p>}
+          {insight.error && <ErrorState message={insight.error} />}
+          {insight.data && <p className="whitespace-pre-line text-sm">{insight.data.content}</p>}
+          {user && !insight.data && !insight.error && <p className="text-sm text-muted">Insights use only this match's stored data.</p>}
+        </Card>
+      </div>
+    )
+  }
+
+  // Fallback to snapshot lines only if detailed scorecard unavailable
+  if (!innings.length) {
+    const snapChart = snapLines.map((l) => ({
+      inning: l.inning.replace(/ Inning \d+$/i, ''),
+      runs: l.runs,
+      runRate: oversToBalls(l.overs) > 0 ? Number(((l.runs * 6) / oversToBalls(l.overs)).toFixed(2)) : 0,
+    }))
+    return (
+      <div className="space-y-4">
+        <div className="grid gap-4 lg:grid-cols-2">
+          <Card title="Innings runs comparison">
+            <div className="h-64">
+              <ResponsiveContainer>
+                <BarChart data={snapChart} margin={{ top: 8, right: 16, bottom: 4, left: -8 }}>
+                  <CartesianGrid stroke={colors.grid} vertical={false} />
+                  <XAxis dataKey="inning" stroke={colors.axis} tick={{ fontSize: 12 }} />
+                  <YAxis stroke={colors.axis} tick={{ fontSize: 12 }} />
+                  <Tooltip contentStyle={tooltipStyle} />
+                  <Bar dataKey="runs" name="Runs" fill={colors.home} radius={[4, 4, 0, 0]} isAnimationActive={false} />
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          </Card>
+          <Card title="Run rate comparison">
+            <div className="h-64">
+              <ResponsiveContainer>
+                <BarChart data={snapChart} margin={{ top: 8, right: 16, bottom: 4, left: -8 }}>
+                  <CartesianGrid stroke={colors.grid} vertical={false} />
+                  <XAxis dataKey="inning" stroke={colors.axis} tick={{ fontSize: 12 }} />
+                  <YAxis stroke={colors.axis} tick={{ fontSize: 12 }} />
+                  <Tooltip contentStyle={tooltipStyle} />
+                  <Bar dataKey="runRate" name="Run Rate" fill={colors.away} radius={[4, 4, 0, 0]} isAnimationActive={false} />
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          </Card>
+        </div>
+        <Card title="AI insights" action={user && <Button variant="ghost" onClick={getInsight} disabled={insight.loading}>{insight.loading ? 'Thinking…' : 'Get insights'}</Button>}>
+          {!user && <p className="text-sm text-muted">Log in to request Gemini AI insights.</p>}
+          {insight.error && <ErrorState message={insight.error} />}
+          {insight.data && <p className="whitespace-pre-line text-sm">{insight.data.content}</p>}
+          {user && !insight.data && !insight.error && <p className="text-sm text-muted">Insights use only this match's stored data.</p>}
+        </Card>
+      </div>
+    )
+  }
+
+  const labelFor = (inn) => inn.inning.replace(/ Inning \d+$/i, '')
+  const maxBatters = Math.max(...innings.map((inn) => inn.batting?.length ?? 0), 1)
+  const palette = [colors.away, colors.home]
+
+  // 1. Worm-style cumulative batting progression across batting order (real batter runs!)
+  const wormRows = []
+  const runningTotals = innings.map(() => 0)
+  for (let i = 0; i < maxBatters; i++) {
+    const row = { pos: i + 1 }
+    innings.forEach((inn, idx) => {
+      const b = inn.batting?.[i]
+      if (b) {
+        runningTotals[idx] += b.runs
+        row[`inn_${idx}_total`] = runningTotals[idx]
+        row[`inn_${idx}_runs`] = b.runs
+        row[`inn_${idx}_name`] = b.name
+      }
+    })
+    wormRows.push(row)
+  }
+
+  // 2. Manhattan-style per-batter runs or per-bowler wickets
+  const bowlingRows = []
+  const maxBowlers = Math.max(...innings.map((inn) => inn.bowling?.length ?? 0), 0)
+  for (let i = 0; i < maxBowlers; i++) {
+    const row = { slot: `#${i + 1}` }
+    innings.forEach((inn, idx) => {
+      const bw = inn.bowling?.[i]
+      if (bw) {
+        row[`inn_${idx}_wkts`] = bw.wickets
+        row[`inn_${idx}_eco`] = Number(bw.economy)
+        row[`inn_${idx}_name`] = bw.name
+      }
+    })
+    bowlingRows.push(row)
+  }
+
+  // 3. Real team breakdown (4s, 6s, running/extras, boundaries %, RR)
+  const breakdown = innings.map((inn) => {
+    const fours = (inn.batting ?? []).reduce((s, b) => s + b.fours, 0)
+    const sixes = (inn.batting ?? []).reduce((s, b) => s + b.sixes, 0)
+    const boundaryRuns = fours * 4 + sixes * 6
+    const balls = (inn.batting ?? []).reduce((s, b) => s + b.balls, 0)
+    const totalRuns = inn.runs ?? 0
+    const otherRuns = Math.max(0, totalRuns - boundaryRuns)
+    const rr = snapshotRunRate(totalRuns, inn.overs)
+    const topBatter = [...(inn.batting ?? [])].sort((a, b) => b.runs - a.runs)[0]
+    const topBowler = [...(inn.bowling ?? [])].sort((a, b) => b.wickets - a.wickets || a.economy - b.economy)[0]
+    return {
+      team: labelFor(inn),
+      inning: inn.inning,
+      score: `${totalRuns}/${inn.wickets ?? 0}`,
+      overs: inn.overs || '–',
+      rr,
+      fours,
+      sixes,
+      boundaryRuns,
+      boundaryPct: totalRuns > 0 ? Math.round((boundaryRuns / totalRuns) * 100) : 0,
+      otherRuns,
+      sr: balls > 0 ? ((totalRuns * 100) / balls).toFixed(1) : '–',
+      extras: inn.extras ?? 0,
+      topBatter,
+      topBowler,
+    }
+  })
+
+  return (
+    <div className="space-y-4">
+      <div className="grid gap-4 lg:grid-cols-2">
+        <Card
+          title="Worm: cumulative runs by batting order"
+          action={<button type="button" className="text-xs text-muted underline" onClick={() => setShowTable(!showTable)}>{showTable ? 'Hide' : 'Show'} table</button>}
+        >
+          <div className="h-64">
+            <ResponsiveContainer>
+              <LineChart data={wormRows} margin={{ top: 8, right: 16, bottom: 4, left: -8 }}>
+                <CartesianGrid stroke={colors.grid} vertical={false} />
+                <XAxis dataKey="pos" stroke={colors.axis} tick={{ fontSize: 12 }} label={{ value: 'Batter #', position: 'insideBottomRight', offset: -2, fill: colors.axis, fontSize: 11 }} />
+                <YAxis stroke={colors.axis} tick={{ fontSize: 12 }} />
+                <Tooltip contentStyle={tooltipStyle}
+                  formatter={(v, name, item) => {
+                    const idx = String(item.dataKey).split('_')[1]
+                    const batter = item.payload[`inn_${idx}_name`]
+                    const r = item.payload[`inn_${idx}_runs`]
+                    return [`${v} total (${batter}: ${r})`, name]
+                  }}
+                />
+                <Legend />
+                {innings.map((inn, idx) => (
+                  <Line key={idx} type="monotone" dataKey={`inn_${idx}_total`} name={labelFor(inn)} stroke={palette[idx % palette.length]} strokeWidth={2} dot={{ r: 3 }} connectNulls isAnimationActive={false} />
+                ))}
+              </LineChart>
+            </ResponsiveContainer>
+          </div>
+        </Card>
+
+        <Card
+          title={barMode === 'batting' ? 'Manhattan: runs by batter position' : 'Bowling: wickets by bowler'}
+          action={
+            <div className="flex gap-1 text-xs">
+              <button type="button" onClick={() => setBarMode('batting')} className={`rounded px-2 py-0.5 ${barMode === 'batting' ? 'bg-accent text-on-accent' : 'bg-raised text-soft'}`}>Batting</button>
+              <button type="button" onClick={() => setBarMode('bowling')} className={`rounded px-2 py-0.5 ${barMode === 'bowling' ? 'bg-accent text-on-accent' : 'bg-raised text-soft'}`}>Bowling</button>
+            </div>
+          }
+        >
+          <div className="h-64">
+            <ResponsiveContainer>
+              {barMode === 'batting' ? (
+                <BarChart data={wormRows} margin={{ top: 8, right: 16, bottom: 4, left: -8 }} barGap={2}>
+                  <CartesianGrid stroke={colors.grid} vertical={false} />
+                  <XAxis dataKey="pos" stroke={colors.axis} tick={{ fontSize: 12 }} />
+                  <YAxis stroke={colors.axis} tick={{ fontSize: 12 }} allowDecimals={false} />
+                  <Tooltip contentStyle={tooltipStyle} cursor={{ fill: 'rgba(255,255,255,0.04)' }}
+                    formatter={(v, name, item) => {
+                      const idx = String(item.dataKey).split('_')[1]
+                      return [`${v} runs (${item.payload[`inn_${idx}_name`] ?? ''})`, name]
+                    }}
+                  />
+                  <Legend />
+                  {innings.map((inn, idx) => (
+                    <Bar key={idx} dataKey={`inn_${idx}_runs`} name={labelFor(inn)} fill={palette[idx % palette.length]} radius={[4, 4, 0, 0]} isAnimationActive={false} />
+                  ))}
+                </BarChart>
+              ) : (
+                <BarChart data={bowlingRows} margin={{ top: 8, right: 16, bottom: 4, left: -8 }} barGap={2}>
+                  <CartesianGrid stroke={colors.grid} vertical={false} />
+                  <XAxis dataKey="slot" stroke={colors.axis} tick={{ fontSize: 12 }} />
+                  <YAxis stroke={colors.axis} tick={{ fontSize: 12 }} allowDecimals={false} />
+                  <Tooltip contentStyle={tooltipStyle} cursor={{ fill: 'rgba(255,255,255,0.04)' }}
+                    formatter={(v, name, item) => {
+                      const idx = String(item.dataKey).split('_')[1]
+                      return [`${v} wkt, eco ${item.payload[`inn_${idx}_eco`] ?? '–'} (${item.payload[`inn_${idx}_name`] ?? ''})`, name]
+                    }}
+                  />
+                  <Legend />
+                  {innings.map((inn, idx) => (
+                    <Bar key={idx} dataKey={`inn_${idx}_wkts`} name={`${labelFor(inn)} bowled against`} fill={palette[idx % palette.length]} radius={[4, 4, 0, 0]} isAnimationActive={false} />
+                  ))}
+                </BarChart>
+              )}
+            </ResponsiveContainer>
+          </div>
+        </Card>
+      </div>
+
+      {showTable && (
+        <Card title="Batting order cumulative table">
+          <div className="max-h-72 overflow-auto">
+            <table className="w-full text-sm">
+              <thead className="text-left text-muted">
+                <tr>
+                  <th className="py-1">#</th>
+                  {innings.map((inn, idx) => (
+                    <th key={idx} className="py-1 text-right">{labelFor(inn)} (batter · runs · cum.)</th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {wormRows.map((row) => (
+                  <tr key={row.pos} className="border-t border-line">
+                    <td className="py-1.5 text-muted">{row.pos}</td>
+                    {innings.map((_, idx) => (
+                      <td key={idx} className="py-1.5 text-right tabular-nums">
+                        {row[`inn_${idx}_name`] ? `${row[`inn_${idx}_name`]} · ${row[`inn_${idx}_runs`]} · ${row[`inn_${idx}_total`]}` : '–'}
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </Card>
+      )}
+
+      <Card title="Team comparison & scoring breakdown">
+        <div className="grid gap-4 lg:grid-cols-2">
+          <div className="h-56">
+            <ResponsiveContainer>
+              <BarChart data={breakdown} margin={{ top: 8, right: 16, bottom: 4, left: -8 }}>
+                <CartesianGrid stroke={colors.grid} vertical={false} />
+                <XAxis dataKey="team" stroke={colors.axis} tick={{ fontSize: 12 }} />
+                <YAxis stroke={colors.axis} tick={{ fontSize: 12 }} />
+                <Tooltip contentStyle={tooltipStyle} />
+                <Legend />
+                <Bar dataKey="boundaryRuns" stackId="a" name="Boundary runs (4s+6s)" fill={colors.home} isAnimationActive={false} />
+                <Bar dataKey="otherRuns" stackId="a" name="Running & Extras" fill={colors.away} radius={[4, 4, 0, 0]} isAnimationActive={false} />
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+          <div className="grid gap-3 sm:grid-cols-2">
+            {breakdown.map((b) => (
+              <div key={b.inning} className="space-y-1.5 rounded-xl bg-raised p-3.5 ring-1 ring-line text-sm">
+                <div className="font-semibold text-accent-text">{b.team}</div>
+                <div className="kb-display text-2xl tabular-nums">{b.score} <span className="font-sans text-xs font-normal text-muted">({b.overs} ov · RR {b.rr})</span></div>
+                <div className="text-xs text-soft">
+                  4s: <strong>{b.fours}</strong> · 6s: <strong>{b.sixes}</strong> · Boundary %: <strong>{b.boundaryPct}%</strong>
+                </div>
+                <div className="text-xs text-soft">Team SR: <strong>{b.sr}</strong> · Extras: <strong>{b.extras}</strong></div>
+                {b.topBatter && (
+                  <div className="pt-1 text-xs text-muted">
+                    Top batter: <span className="text-ink">{b.topBatter.name}</span> ({b.topBatter.runs} off {b.topBatter.balls})
+                  </div>
+                )}
+                {b.topBowler && (
+                  <div className="text-xs text-muted">
+                    Top bowler vs: <span className="text-ink">{b.topBowler.name}</span> ({b.topBowler.wickets}/{b.topBowler.runs})
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+        </div>
+        <p className="mt-3 text-xs text-faint">
+          Built from live CricketData scorecard statistics ({sc.data?.updatedAt ? `updated ${new Date(sc.data.updatedAt).toLocaleTimeString()}` : ''}{match.status === 'LIVE' ? ' · auto-refreshes every 60s' : ''}). Over-by-over curves and ML win probability require ball-by-ball feeds, which CricketData does not provide for this match.
+        </p>
+      </Card>
+
+      <Card title="AI insights" action={user && <Button variant="ghost" onClick={getInsight} disabled={insight.loading}>{insight.loading ? 'Thinking…' : 'Get insights'}</Button>}>
+        {!user && <p className="text-sm text-muted">Log in to request Gemini AI insights.</p>}
+        {insight.error && <ErrorState message={insight.error} />}
+        {insight.data && <p className="whitespace-pre-line text-sm">{insight.data.content}</p>}
+        {user && !insight.data && !insight.error && <p className="text-sm text-muted">Insights use only this match's stored data.</p>}
+      </Card>
+    </div>
+  )
 }
 
 export default function MatchAnalyticsPage() {
@@ -51,7 +369,18 @@ export default function MatchAnalyticsPage() {
     }
   }
 
-  if (!balls.length) return <EmptyState>Analytics need ball-by-ball data, which this match does not have yet.</EmptyState>
+  if (!balls.length) {
+    return (
+      <ProviderScorecardAnalytics
+        match={match}
+        state={state}
+        colors={colors}
+        user={user}
+        insight={insight}
+        getInsight={getInsight}
+      />
+    )
+  }
 
   const series = [['home', home, colors.home], ['away', away, colors.away]].filter(([k]) => Object.values(inningsTeams).includes(k))
 

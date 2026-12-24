@@ -1,16 +1,14 @@
 import { Link } from 'react-router-dom'
 import { ArrowRight } from 'lucide-react'
-import StatusBadge from '../components/StatusBadge.jsx'
 import MatchCard from '../components/MatchCard.jsx'
 import { AsyncBlock, Card } from '../components/ui.jsx'
-import useBackendStatus from '../hooks/useBackendStatus.js'
 import useAsync from '../hooks/useAsync.js'
 import { matchApi } from '../services/api.js'
 
 export default function HomePage() {
-  const { status, info, error } = useBackendStatus()
-  const live = useAsync(() => matchApi.list({ status: ['LIVE', 'PAUSED', 'INNINGS_BREAK'], size: 6 }), [])
-  const recent = useAsync(() => matchApi.list({ status: 'COMPLETED', size: 3, sort: 'id,desc' }), [])
+  const live = useAsync(() => matchApi.list({ status: ['LIVE', 'PAUSED', 'INNINGS_BREAK'], size: 6, sort: 'scheduledStart,desc' }), [])
+  const upcoming = useAsync(() => matchApi.list({ status: 'SCHEDULED', size: 6, sort: 'scheduledStart,asc' }), [])
+  const recent = useAsync(() => matchApi.list({ status: 'COMPLETED', size: 6, sort: 'scheduledStart,desc' }), [])
 
   return (
     <section className="space-y-6">
@@ -33,21 +31,23 @@ export default function HomePage() {
         </AsyncBlock>
       </Card>
 
-      <Card title="Recent results">
-        <AsyncBlock loading={recent.loading} error={recent.error} onRetry={recent.reload} empty={!recent.data?.content?.length}
-          emptyText="No completed matches yet.">
-          <div className="grid gap-3 md:grid-cols-3">
-            {recent.data?.content?.map((m) => <MatchCard key={m.id} match={m} />)}
+      <Card title="Upcoming matches">
+        <AsyncBlock loading={upcoming.loading} error={upcoming.error} onRetry={upcoming.reload} empty={!upcoming.data?.content?.length}
+          emptyText="No upcoming matches scheduled yet.">
+          <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-3">
+            {upcoming.data?.content?.map((m) => <MatchCard key={m.id} match={m} />)}
           </div>
         </AsyncBlock>
       </Card>
 
-      <div className="flex items-center gap-3 text-sm">
-        <span className="text-muted">Backend</span>
-        {status === 'loading' && <StatusBadge state="loading">Checking…</StatusBadge>}
-        {status === 'online' && <StatusBadge state="online">Online · v{info.version}</StatusBadge>}
-        {status === 'offline' && <StatusBadge state="offline">Unreachable ({error})</StatusBadge>}
-      </div>
+      <Card title="Recent results">
+        <AsyncBlock loading={recent.loading} error={recent.error} onRetry={recent.reload} empty={!recent.data?.content?.length}
+          emptyText="No completed matches yet.">
+          <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-3">
+            {recent.data?.content?.map((m) => <MatchCard key={m.id} match={m} />)}
+          </div>
+        </AsyncBlock>
+      </Card>
     </section>
   )
 }

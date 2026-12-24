@@ -41,13 +41,22 @@ public class CricketDataProvider implements CricketProvider {
     /** {@code GET /currentMatches} (first page, 25 rows). */
     @Override
     public List<ProviderMatch> currentMatches(RequestPriority priority) {
-        Optional<List<ProviderMatch>> cached = listCache.get("current");
+        return fetchList("currentMatches", "current", priority);
+    }
+
+    /** {@code GET /matches} (first page, 25 rows — includes upcoming, international, and recent matches). */
+    public List<ProviderMatch> allMatches(RequestPriority priority) {
+        return fetchList("matches", "all", priority);
+    }
+
+    private List<ProviderMatch> fetchList(String endpoint, String cacheKey, RequestPriority priority) {
+        Optional<List<ProviderMatch>> cached = listCache.get(cacheKey);
         if (cached.isPresent()) return cached.get();
-        JsonNode data = client.get("currentMatches", Map.of("offset", "0"), budget(priority)).data();
+        JsonNode data = client.get(endpoint, Map.of("offset", "0"), budget(priority)).data();
         List<ProviderMatch> result = new ArrayList<>();
         data.forEach(m -> result.add(normalizer.normalize(m)));
         List<ProviderMatch> immutable = List.copyOf(result);
-        listCache.put("current", immutable, props.currentMatchesCacheTtl());
+        listCache.put(cacheKey, immutable, props.currentMatchesCacheTtl());
         return immutable;
     }
 
@@ -61,6 +70,13 @@ public class CricketDataProvider implements CricketProvider {
         ProviderMatch m = normalizer.normalize(data);
         matchCache.put(externalId, m, props.matchInfoCacheTtl());
         return Optional.of(m);
+    }
+
+    /** {@code GET /match_scorecard?id=} (raw data node). Cached externally by the scorecard controller in Redis. */
+    public Optional<JsonNode> scorecardData(String externalId, RequestPriority priority) {
+        JsonNode data = client.get("match_scorecard", Map.of("id", externalId), budget(priority)).data();
+        if (data == null || data.isMissingNode() || data.isNull() || data.isEmpty()) return Optional.empty();
+        return Optional.of(data);
     }
 
     public void clearCache() {

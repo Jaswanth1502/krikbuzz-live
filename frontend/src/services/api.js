@@ -21,6 +21,7 @@ export const matchApi = {
   list: (params) => get('/matches', params),
   get: (id) => get(`/matches/${id}`),
   state: (id) => get(`/matches/${id}/state`),
+  scorecard: (id) => get(`/matches/${id}/scorecard`),
   events: (id, afterSeq = 0, limit = 500) => get(`/matches/${id}/events`, { afterSeq, limit }),
   winProbability: (id) => get(`/matches/${id}/win-probability`),
   video: (id) => get(`/matches/${id}/video`),

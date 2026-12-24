@@ -41,12 +41,13 @@ Reads are public. Writes need an ADMIN token. Lists are paged: `?page=0&size=20&
 | POST / PUT / DELETE | `/api/v1/players[/{id}]` | `{fullName, teamId?, role? (BATTER, BOWLER, ALL_ROUNDER, WICKET_KEEPER), battingStyle?, bowlingStyle?, country?, dateOfBirth?}` |
 | GET | `/api/v1/tournaments` · `/{id}` | `{id, name, format, startDate, endDate}` |
 | POST / PUT | `/api/v1/tournaments[/{id}]` | `{name, format, startDate?, endDate?}` |
-| GET | `/api/v1/matches?status=LIVE&status=PAUSED&source=SIMULATED` | `MatchResponse` page |
+| GET | `/api/v1/matches?status=LIVE&status=PAUSED&format=T20&source=SIMULATED&q=India` | `MatchResponse` page (supports multi-`status`, multi-`format`, `source`, and `q` search on team/venue/tournament) |
 | GET | `/api/v1/matches/{id}` | `MatchResponse` |
+| GET | `/api/v1/matches/{id}/scorecard` | Full batting & bowling scorecard from CricketData `match_scorecard` (Redis-cached: 24h completed, 2m live). Returns `{available, source, statusText, tossWinner, tossChoice, matchWinner, updatedAt, note, innings[]}` |
 | POST | `/api/v1/matches` | creates a SIMULATED match: `{homeTeamId, awayTeamId, format, oversPerInnings?, venue?, scheduledStart?, tournamentId?}` |
 | PUT / DELETE | `/api/v1/matches/{id}` | SIMULATED + SCHEDULED only, else 409 |
 
-`MatchResponse`: `{id, source, externalId, tournament{id,name}, homeTeam, awayTeam, format, oversPerInnings, venue, scheduledStart, status, tossWinnerTeamId, tossDecision, winnerTeamId, resultText, createdAt}`
+`MatchResponse`: `{id, source, externalId, tournament{id,name}, homeTeam, awayTeam, format, oversPerInnings, venue, scheduledStart, status, tossWinnerTeamId, tossDecision, winnerTeamId, resultText, statusText, scores[{label, teamId, runs, wickets, overs}], createdAt}`
 
 Overs rules: T20 = 20, ODI = 50, TEST = none, CUSTOM = 1–50 (required).
 

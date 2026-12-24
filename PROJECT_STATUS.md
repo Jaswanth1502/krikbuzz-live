@@ -1,6 +1,6 @@
 # Project status
 
-_Last updated: 2026-12-22_
+_Last updated: 2026-12-25_
 
 | Stage | Name | Status |
 |---|---|---|
@@ -163,9 +163,13 @@ Test fixtures are synthetic, shaped after the published schema, and labelled as 
 
 ## Pending / blockers
 
-- Repository: private `Jaswanth1502/krikbuzz-live`, branch `develop`; CI green on all four jobs (run 50896550661). Nothing merged to `main` yet.
+- Repository: `Jaswanth1502/krikbuzz-live`, branch `develop`; CI green on all four jobs (run 50896550661).
+- Live provider status (2026-12-25): CricketData polling, `match_scorecard` (Redis-cached), Gemini AI commentary,
+  moderation, and Docker Compose stack all running live locally. 45 matches imported (40 completed, 5 upcoming) with
+  tournaments, team logos, and scores.
 - Ball-by-ball: CricketData's `match_bbb` endpoint exists but refused every match on the current list
-  (`bbbEnabled:false`, "Not able to get BBB"). Real matches stay snapshot-driven (TD-5).
+  (`bbbEnabled:false`, "Not able to get BBB"). Real matches use `match_scorecard` for full batting/bowling tables and
+  real-stats analytics, and `SCORE_SNAPSHOT` events for live score updates (TD-5).
 
 ## Known bugs
 

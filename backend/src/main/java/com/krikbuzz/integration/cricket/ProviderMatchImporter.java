@@ -1,6 +1,7 @@
 package com.krikbuzz.integration.cricket;
 
 import com.krikbuzz.match.Match;
+import com.krikbuzz.match.MatchFormat;
 import com.krikbuzz.match.MatchLifecycle;
 import com.krikbuzz.match.MatchRepository;
 import com.krikbuzz.match.MatchSource;
@@ -8,6 +9,8 @@ import com.krikbuzz.match.MatchStatus;
 import com.krikbuzz.match.TossDecision;
 import com.krikbuzz.team.Team;
 import com.krikbuzz.team.TeamRepository;
+import com.krikbuzz.tournament.Tournament;
+import com.krikbuzz.tournament.TournamentRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.ApplicationEventPublisher;
@@ -30,11 +33,14 @@ public class ProviderMatchImporter {
 
     private final MatchRepository matches;
     private final TeamRepository teams;
+    private final TournamentRepository tournaments;
     private final ApplicationEventPublisher events;
 
-    public ProviderMatchImporter(MatchRepository matches, TeamRepository teams, ApplicationEventPublisher events) {
+    public ProviderMatchImporter(MatchRepository matches, TeamRepository teams,
+                                 TournamentRepository tournaments, ApplicationEventPublisher events) {
         this.matches = matches;
         this.teams = teams;
+        this.tournaments = tournaments;
         this.events = events;
     }
 
@@ -69,11 +75,22 @@ public class ProviderMatchImporter {
             m = new Match();
             m.setSource(source);
             m.setExternalId(pm.externalId());
-            m.setHomeTeam(team(pm.provider(), pm.teams().get(0)));
-            m.setAwayTeam(team(pm.provider(), pm.teams().get(1)));
+            m.setHomeTeam(team(pm.provider(), pm.teams().get(0), pm.teamInfo()));
+            m.setAwayTeam(team(pm.provider(), pm.teams().get(1), pm.teamInfo()));
             m.setFormat(pm.format());
+            m.setOversPerInnings(defaultOvers(pm.format()));
+        } else {
+            enrichTeam(m.getHomeTeam(), pm.teamInfo());
+            enrichTeam(m.getAwayTeam(), pm.teamInfo());
+            if (m.getOversPerInnings() == null && defaultOvers(pm.format()) != null) {
+                m.setOversPerInnings(defaultOvers(pm.format()));
+            }
         }
         boolean changed = isNew;
+        if (m.getTournament() == null && pm.seriesId() != null && pm.seriesName() != null) {
+            m.setTournament(tournament(pm.provider(), pm.seriesId(), pm.seriesName(), pm.format()));
+            changed = true;
+        }
         MatchStatus previousStatus = m.getStatus();
         changed |= set(m.getVenue(), pm.venue(), m::setVenue);
         if (pm.startTime() != null && !pm.startTime().equals(m.getScheduledStart())) {
@@ -149,16 +166,58 @@ public class ProviderMatchImporter {
         return null;
     }
 
-    private Team team(String provider, String name) {
+    private Team team(String provider, String name, List<ProviderMatch.TeamInfo> infoList) {
         String key = name.trim().toLowerCase(Locale.ROOT);
-        return teams.findByExternalSourceAndExternalId(provider, key).orElseGet(() -> {
-            Team t = new Team();
-            t.setName(name.trim());
-            t.setShortName(shortName(name));
-            t.setExternalSource(provider);
-            t.setExternalId(key);
-            return teams.save(t);
+        Team t = teams.findByExternalSourceAndExternalId(provider, key).orElseGet(() -> {
+            Team nt = new Team();
+            nt.setName(name.trim());
+            nt.setShortName(shortName(name));
+            nt.setExternalSource(provider);
+            nt.setExternalId(key);
+            return teams.save(nt);
         });
+        enrichTeam(t, infoList);
+        return t;
+    }
+
+    private void enrichTeam(Team t, List<ProviderMatch.TeamInfo> infoList) {
+        if (infoList == null || infoList.isEmpty()) return;
+        for (ProviderMatch.TeamInfo ti : infoList) {
+            if (ti.name() != null && ti.name().equalsIgnoreCase(t.getName())) {
+                boolean dirty = false;
+                if (ti.shortName() != null && ti.shortName().length() >= 2 && ti.shortName().length() <= 10
+                        && !ti.shortName().equals(t.getShortName())) {
+                    t.setShortName(ti.shortName());
+                    dirty = true;
+                }
+                if (t.getLogoUrl() == null && ti.logoUrl() != null && !ti.logoUrl().isBlank()) {
+                    t.setLogoUrl(ti.logoUrl());
+                    dirty = true;
+                }
+                if (dirty) teams.save(t);
+                break;
+            }
+        }
+    }
+
+    private Tournament tournament(String provider, String seriesId, String name, MatchFormat format) {
+        return tournaments.findByExternalSourceAndExternalId(provider, seriesId).orElseGet(() -> {
+            Tournament tr = new Tournament();
+            tr.setName(name.length() > 200 ? name.substring(0, 200) : name);
+            tr.setFormat(format == null ? MatchFormat.CUSTOM : format);
+            tr.setExternalSource(provider);
+            tr.setExternalId(seriesId);
+            return tournaments.save(tr);
+        });
+    }
+
+    private static Integer defaultOvers(MatchFormat format) {
+        if (format == null) return null;
+        return switch (format) {
+            case T20 -> 20;
+            case ODI -> 50;
+            default -> null;
+        };
     }
 
     /** "Royal Challengers Bengaluru" -> "RCB"; single words -> first 3 letters. */

@@ -32,13 +32,15 @@ public class MatchController {
         this.matchService = matchService;
     }
 
-    /** e.g. {@code /api/v1/matches?status=LIVE&status=PAUSED&source=SIMULATED} */
+    /** e.g. {@code /api/v1/matches?status=LIVE&status=PAUSED&format=T20&source=CRICKETDATA&q=India} */
     @GetMapping
     public Page<MatchResponse> list(@RequestParam(required = false) Set<MatchStatus> status,
                                     @RequestParam(required = false) MatchSource source,
+                                    @RequestParam(required = false) Set<MatchFormat> format,
+                                    @RequestParam(required = false) String q,
                                     @PageableDefault(size = 20, sort = "scheduledStart", direction = Sort.Direction.DESC)
                                     Pageable pageable) {
-        return matchService.list(status, source, pageable);
+        return matchService.list(status, source, format, q, pageable);
     }
 
     @GetMapping("/{id}")

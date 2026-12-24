@@ -7,7 +7,7 @@ import { useMatch } from '../context/MatchContext.jsx'
 import useWinProbability from '../hooks/useWinProbability.js'
 import { aiApi } from '../services/api.js'
 import { subscribe } from '../services/liveSocket.js'
-import { ballLabel, deliveriesFromEvents, economy, oversText, strikeRate } from '../utils/cricket.js'
+import { ballLabel, countdownText, deliveriesFromEvents, economy, formatGmtTime, formatMatchDateTime, oversText, snapshotRunRate, strikeRate } from '../utils/cricket.js'
 
 export default function LiveScoreboardPage() {
   const { match, state, events, name } = useMatch()
@@ -15,6 +15,7 @@ export default function LiveScoreboardPage() {
   const [ai, setAi] = useState([])
   const balls = useMemo(() => deliveriesFromEvents(events), [events])
   const current = state?.innings?.[state.innings.length - 1]
+  const snapLines = state?.snapshot?.lines ?? []
 
   useEffect(() => {
     aiApi.commentary(match.id).then(setAi).catch(() => {})
@@ -23,9 +24,67 @@ export default function LiveScoreboardPage() {
 
   if (!state || !current) {
     return (
-      <div className="space-y-4">
-        <VideoPlayer match={match} />
-        <EmptyState>{match.source === 'SIMULATED' ? 'The match has not started yet.' : 'No ball-by-ball data for this match yet; see the provider score above.'}</EmptyState>
+      <div className="grid gap-4 lg:grid-cols-3">
+        <div className="space-y-4 lg:col-span-2">
+          <VideoPlayer match={match} />
+          {snapLines.length > 0 ? (
+            <Card title="Innings summary">
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm">
+                  <thead className="text-left text-muted">
+                    <tr>
+                      <th className="py-1.5">Innings</th>
+                      <th className="text-right">Score</th>
+                      <th className="text-right">Overs</th>
+                      <th className="text-right">Run Rate</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {snapLines.map((l, idx) => (
+                      <tr key={idx} className="border-t border-line">
+                        <td className="py-2 font-medium">{l.inning}</td>
+                        <td className="text-right font-bold tabular-nums">{l.runs}/{l.wickets}</td>
+                        <td className="text-right tabular-nums text-soft">{l.overs || '–'}</td>
+                        <td className="text-right tabular-nums text-soft">{snapshotRunRate(l.runs, l.overs)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              {state?.snapshot?.statusText && (
+                <p className="mt-3 text-sm font-medium text-accent-text">{state.snapshot.statusText}</p>
+              )}
+              <p className="mt-2 text-xs text-muted">Ball-by-ball commentary is not provided by CricketData for this fixture; innings scores update automatically when the match is live.</p>
+            </Card>
+          ) : (
+            <Card title={match.status === 'SCHEDULED' ? 'Upcoming match' : 'Match status'}>
+              <div className="space-y-2 text-sm">
+                <p className="font-medium text-soft">
+                  {match.status === 'SCHEDULED'
+                    ? (match.statusText || 'This match has not started yet.')
+                    : 'No ball-by-ball data is available for this match yet.'}
+                </p>
+                {match.scheduledStart && (
+                  <p className="text-muted">
+                    Scheduled: <span className="text-ink">{formatMatchDateTime(match.scheduledStart)}</span> ({formatGmtTime(match.scheduledStart)})
+                    {match.status === 'SCHEDULED' && countdownText(match.scheduledStart) ? ` · ${countdownText(match.scheduledStart)}` : ''}
+                  </p>
+                )}
+                {match.venue && <p className="text-muted">Venue: <span className="text-ink">{match.venue}</span></p>}
+              </div>
+            </Card>
+          )}
+        </div>
+        <div className="space-y-4">
+          <Card title="Win probability"><WinProbabilityBar data={win.data} match={match} /></Card>
+          <Card title="AI commentary">
+            {ai.length ? (
+              <ul className="space-y-3 text-sm">
+                {ai.slice(0, 8).map((c) => <li key={c.id}><span className="text-xs text-accent-text">{c.type}</span><p>{c.content}</p></li>)}
+              </ul>
+            ) : <p className="text-sm text-muted">No AI commentary for this match (it appears on wickets, boundaries and over ends when Gemini is enabled).</p>}
+          </Card>
+        </div>
       </div>
     )
   }

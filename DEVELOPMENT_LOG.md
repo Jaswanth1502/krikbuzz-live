@@ -195,3 +195,43 @@
   in both themes, desktop and mobile, with no console errors. YouTube could not be reached from the sandbox.
 - Results: backend 136 tests, frontend 27, lint 0 errors, build OK. One local backend run failed once in
   `WinProbabilityIntegrationTest` while the ML service was also running locally; two reruns passed.
+
+## 2026-12-25: Cricbuzz-style matches, full scorecards & live analytics
+
+- **HomePage cleanup**: removed the bottom `Backend` status pill (`Online · v0.1.0-SNAPSHOT`) and updated
+  `HomePage.test.jsx`; added an **Upcoming matches** section alongside Live now and Recent results.
+- **CricketData enrichment (`backend/src/main/java/com/krikbuzz/integration/cricket/`)**:
+  - `CricketDataProvider` now also fetches `GET /matches?offset=0` (upcoming, international, women's, and recent
+    fixtures) alongside `GET /currentMatches?offset=0`, and exposes `scorecardData` (`GET /match_scorecard?id=`).
+  - `CricketDataNormalizer` / `ProviderMatch` extract `series_id`, parsed series/tournament name from `name`, and
+    `teamInfo` (`shortname`, `img`). Added format aliases (`it20`, `od`, `list a`, `fc`, `first-class`).
+  - `ProviderMatchImporter` links `Tournament` rows (via new `TournamentRepository.findByExternalSourceAndExternalId`),
+    updates team `shortName` / `logoUrl`, and sets default `oversPerInnings` (T20 = 20, ODI = 50).
+  - `CricketDataSyncService` merges `/currentMatches` and `/matches` deduplicated by `externalId`.
+  - Live poll verified: `ImportResult[received=49, created=20, updated=25, skipped=4]`; 45 matches with 45/45
+    tournaments and team logos, 41/45 with innings scores.
+- **Match list API & scores (`MatchController`, `MatchService`, `MatchDtos`)**:
+  - Added multi-`format` and `q` (search by team, venue, or tournament) query parameters.
+  - Batch-loads `match_states` via `findAllById` so every `MatchResponse` includes `statusText` and `scores[]`.
+- **Redis-cached full scorecard API (`CricketDataScorecardController`)**:
+  - New public `GET /api/v1/matches/{matchId}/scorecard` endpoint backed by `match_scorecard` and cached in Redis
+    (`24h` for completed matches, `2m` for live matches) to protect CricketData's quota (`10` hits per call).
+  - Enriches missing `tossWinner`, `tossDecision`, and `winner` on the match row automatically.
+  - Verified live on Services vs Haryana (both innings batting & bowling tables, computed extras `13` / `3`,
+    Redis cache hit in `0.011s`).
+- **Frontend UI updates**:
+  - `cricket.js`: helpers for `oversToBalls`, `snapshotRunRate`, `scoresForTeam`, `formatScoreLines`,
+    `formatMatchDateTime`, `formatGmtTime`, and `countdownText`.
+  - `MatchCard.jsx`: team logos, inline scores & overs, tournament/format header, status/result text, venue,
+    start time & countdown.
+  - `LiveMatchesPage.jsx`: defaults to **All**, adds format dropdown, search bar, and upcoming/results sorting.
+  - `ScoreHeader.jsx`, `LiveScoreboardPage.jsx`, `MatchDetailsPage.jsx`: display provider snapshot scores, team logos,
+    tournament name, local + GMT timings, countdown, venue, toss (from match or state), and formatted innings summary.
+  - `ScorecardPage.jsx`: full Cricbuzz/Google-style batting & bowling tables with innings tabs, **Both innings** view,
+    dismissals, extras, totals, CRR, and 60s auto-refresh while LIVE.
+  - `MatchAnalyticsPage.jsx`: keeps the Worm, Manhattan, Win probability, Turning points, and AI insights layout for
+    ball-by-ball matches, and renders matching real-stats charts from `match_scorecard` for CricketData matches
+    (cumulative runs by batting order with **Show table** toggle, runs by batter / wickets by bowler toggle, team
+    comparison & boundary breakdown, and Gemini AI insights) with 60s auto-refresh while LIVE.
+- Verified: full Docker Compose stack (`postgres`, `redis`, `ml-service`, `backend`, `web`) rebuilt and healthy on
+  `http://localhost:8081` with live CricketData and Gemini keys enabled.

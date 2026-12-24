@@ -40,6 +40,8 @@ function Row({ label, children }) {
   )
 }
 
+import { countdownText, formatGmtTime, formatMatchDateTime } from '../utils/cricket.js'
+
 export default function MatchDetailsPage() {
   const { match, state, teamName, players, reloadMatch } = useMatch()
   const user = useAuthStore((s) => s.user)
@@ -48,19 +50,30 @@ export default function MatchDetailsPage() {
   const tossDecision = state?.tossWinnerTeamId ? state.tossDecision : match.tossDecision
   const video = useAsync(() => matchApi.video(match.id), [match.id])
   const squad = (teamId) => Object.values(players).filter((p) => p.teamId === teamId)
+  const isUpcoming = match.status === 'SCHEDULED'
 
   return (
     <div className="grid gap-4 lg:grid-cols-3">
       <Card title="Match info" className="lg:col-span-2">
         <Row label="Fixture">{match.homeTeam.name} vs {match.awayTeam.name}</Row>
-        <Row label="Data source">{match.source === 'SIMULATED' ? 'Krikbuzz simulator (demo match, not a real fixture)' : `CricketData (external id ${match.externalId})`}</Row>
+        {match.tournament && <Row label="Series / Tournament">{match.tournament.name}</Row>}
         <Row label="Format">{match.format}{match.oversPerInnings ? `, ${match.oversPerInnings} overs per side` : ''}</Row>
-        {match.tournament && <Row label="Tournament">{match.tournament.name}</Row>}
+        <Row label="Status">{match.status}{match.statusText && match.statusText !== match.resultText ? ` — ${match.statusText}` : ''}</Row>
+        {match.scheduledStart && (
+          <Row label="Date & Time">
+            <span>
+              {formatMatchDateTime(match.scheduledStart)}
+              <span className="ml-2 text-xs text-muted">({formatGmtTime(match.scheduledStart)})</span>
+              {isUpcoming && countdownText(match.scheduledStart) && (
+                <span className="ml-2 text-xs font-semibold text-info">· {countdownText(match.scheduledStart)}</span>
+              )}
+            </span>
+          </Row>
+        )}
         {match.venue && <Row label="Venue">{match.venue}</Row>}
-        {match.scheduledStart && <Row label="Start">{new Date(match.scheduledStart).toLocaleString()}</Row>}
-        <Row label="Status">{match.status}</Row>
         {tossTeamId && <Row label="Toss">{teamName(tossTeamId)}, chose to {tossDecision?.toLowerCase()}</Row>}
-        {match.resultText && <Row label="Result">{match.resultText}</Row>}
+        {match.resultText && <Row label="Result"><span className="font-semibold text-accent-text">{match.resultText}</span></Row>}
+        <Row label="Data source">{match.source === 'SIMULATED' ? 'Krikbuzz simulator (demo match, not a real fixture)' : `CricketData (id ${match.externalId})`}</Row>
         {match.source === 'CRICKETDATA' && isAdmin(user) && <ProviderRefresh match={match} onDone={reloadMatch} />}
       </Card>
       <Card title="Video">

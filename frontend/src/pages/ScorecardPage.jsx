@@ -1,7 +1,9 @@
+import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Card, EmptyState } from '../components/ui.jsx'
+import { Card, EmptyState, Loading } from '../components/ui.jsx'
 import { useMatch } from '../context/MatchContext.jsx'
-import { economy, oversText, strikeRate, titleCase } from '../utils/cricket.js'
+import { matchApi } from '../services/api.js'
+import { economy, oversText, snapshotRunRate, strikeRate, titleCase } from '../utils/cricket.js'
 
 function dismissalText(b, name) {
   if (!b.out) return 'not out'
@@ -9,15 +11,234 @@ function dismissalText(b, name) {
   return b.dismissedBy ? `${how} (b ${name(b.dismissedBy)})` : how
 }
 
+function ProviderScorecard({ match, state }) {
+  const [sc, setSc] = useState({ loading: true, data: null })
+  const [activeInn, setActiveInn] = useState(0)
+
+  useEffect(() => {
+    let cancelled = false
+    const load = () => {
+      matchApi.scorecard(match.id)
+        .then((data) => { if (!cancelled) setSc({ loading: false, data }) })
+        .catch(() => { if (!cancelled) setSc({ loading: false, data: null }) })
+    }
+    load()
+    if (match.status === 'LIVE') {
+      const id = setInterval(load, 60000)
+      return () => { cancelled = true; clearInterval(id) }
+    }
+    return () => { cancelled = true }
+  }, [match.id, match.status])
+
+  if (sc.loading) return <Loading />
+
+  const innings = sc.data?.available ? sc.data.innings ?? [] : []
+  if (!innings.length) {
+    const snapLines = state?.snapshot?.lines ?? []
+    if (!snapLines.length) return <EmptyState>{sc.data?.note || 'No scorecard yet.'}</EmptyState>
+    return (
+      <Card title="Innings scorecard summary">
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead className="text-left text-muted">
+              <tr>
+                <th className="py-1.5">Innings</th>
+                <th className="text-right">Runs</th>
+                <th className="text-right">Wickets</th>
+                <th className="text-right">Overs</th>
+                <th className="text-right">Run Rate</th>
+              </tr>
+            </thead>
+            <tbody>
+              {snapLines.map((l, idx) => (
+                <tr key={idx} className="border-t border-line">
+                  <td className="py-2 font-medium">{l.inning}</td>
+                  <td className="text-right font-bold tabular-nums">{l.runs}</td>
+                  <td className="text-right tabular-nums">{l.wickets}</td>
+                  <td className="text-right tabular-nums text-soft">{l.overs || '–'}</td>
+                  <td className="text-right tabular-nums text-soft">{snapshotRunRate(l.runs, l.overs)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        {(match.resultText || state?.snapshot?.statusText) && (
+          <p className="mt-3 font-semibold text-accent-text">{match.resultText || state.snapshot.statusText}</p>
+        )}
+        {sc.data?.note && <p className="mt-2 text-xs text-muted">{sc.data.note}</p>}
+      </Card>
+    )
+  }
+
+  const visibleInnings = activeInn === -1 ? innings : [innings[Math.min(activeInn, innings.length - 1)]]
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap gap-2">
+          {innings.map((inn, i) => (
+            <button
+              key={inn.inning + i}
+              type="button"
+              onClick={() => setActiveInn(i)}
+              className={`rounded-full px-3.5 py-1 text-sm font-medium ${activeInn === i ? 'bg-accent text-on-accent' : 'bg-raised text-soft hover:bg-raised-2'}`}
+            >
+              {inn.inning.replace(/ Inning \d+$/i, '')} · {inn.runs}/{inn.wickets ?? 0} ({inn.overs || '–'})
+            </button>
+          ))}
+          {innings.length > 1 && (
+            <button
+              type="button"
+              onClick={() => setActiveInn(-1)}
+              className={`rounded-full px-3.5 py-1 text-sm font-medium ${activeInn === -1 ? 'bg-accent text-on-accent' : 'bg-raised text-soft hover:bg-raised-2'}`}
+            >
+              Both innings
+            </button>
+          )}
+        </div>
+        {sc.data?.updatedAt && (
+          <span className="text-xs text-muted">
+            Updated {new Date(sc.data.updatedAt).toLocaleTimeString()}
+            {match.status === 'LIVE' ? ' · auto-refreshes every 60s' : ''}
+          </span>
+        )}
+      </div>
+
+      {visibleInnings.map((inn, idx) => (
+        <Card
+          key={inn.inning + idx}
+          title={`${inn.inning} · ${inn.runs}/${inn.wickets ?? 0}${inn.overs ? ` (${inn.overs} ov)` : ''}`}
+          action={inn.overs ? <span className="text-xs font-medium text-muted">CRR {snapshotRunRate(inn.runs, inn.overs)}</span> : null}
+        >
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[580px] text-sm">
+              <thead className="border-b border-line text-left text-xs uppercase tracking-wide text-muted">
+                <tr>
+                  <th className="py-2">Batter</th>
+                  <th className="py-2">Dismissal</th>
+                  <th className="py-2 text-right">R</th>
+                  <th className="py-2 text-right">B</th>
+                  <th className="py-2 text-right">4s</th>
+                  <th className="py-2 text-right">6s</th>
+                  <th className="py-2 text-right">SR</th>
+                </tr>
+              </thead>
+              <tbody>
+                {inn.batting.map((b, bi) => (
+                  <tr key={b.name + bi} className="border-b border-line/70 last:border-0">
+                    <td className={`py-2 font-medium ${b.notOut ? 'text-accent-text' : ''}`}>
+                      {b.name}{b.notOut ? ' *' : ''}
+                    </td>
+                    <td className="py-2 text-xs text-muted">{b.dismissal || (b.notOut ? 'not out' : '')}</td>
+                    <td className="py-2 text-right font-bold tabular-nums">{b.runs}</td>
+                    <td className="py-2 text-right tabular-nums text-soft">{b.balls}</td>
+                    <td className="py-2 text-right tabular-nums text-soft">{b.fours}</td>
+                    <td className="py-2 text-right tabular-nums text-soft">{b.sixes}</td>
+                    <td className="py-2 text-right tabular-nums text-soft">{b.balls ? Number(b.strikeRate).toFixed(1) : '–'}</td>
+                  </tr>
+                ))}
+                {inn.extras != null && (
+                  <tr className="border-t border-line bg-raised/40 text-soft">
+                    <td className="py-2 font-medium">Extras</td>
+                    <td className="py-2 text-xs text-muted">wd, nb, b, lb, p</td>
+                    <td className="py-2 text-right font-semibold tabular-nums" colSpan={5}>{inn.extras}</td>
+                  </tr>
+                )}
+                <tr className="border-t-2 border-line font-bold">
+                  <td className="py-2">Total</td>
+                  <td className="py-2 text-xs font-normal text-muted">
+                    {inn.wickets != null ? `${inn.wickets} wkts` : ''}
+                    {inn.overs ? `, ${inn.overs} ov` : ''}
+                  </td>
+                  <td className="py-2 text-right tabular-nums" colSpan={5}>
+                    {inn.runs}/{inn.wickets ?? 0}
+                    {inn.overs ? <span className="ml-2 text-xs font-normal text-muted">(RR {snapshotRunRate(inn.runs, inn.overs)})</span> : null}
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          {inn.bowling?.length > 0 && (
+            <div className="mt-5 overflow-x-auto">
+              <table className="w-full min-w-[560px] text-sm">
+                <thead className="border-b border-line text-left text-xs uppercase tracking-wide text-muted">
+                  <tr>
+                    <th className="py-2">Bowler</th>
+                    <th className="py-2 text-right">O</th>
+                    <th className="py-2 text-right">M</th>
+                    <th className="py-2 text-right">R</th>
+                    <th className="py-2 text-right">W</th>
+                    <th className="py-2 text-right">Econ</th>
+                    <th className="py-2 text-right">WD</th>
+                    <th className="py-2 text-right">NB</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {inn.bowling.map((bw, bwi) => (
+                    <tr key={bw.name + bwi} className="border-b border-line/70 last:border-0">
+                      <td className="py-2 font-medium">{bw.name}</td>
+                      <td className="py-2 text-right tabular-nums text-soft">{bw.overs}</td>
+                      <td className="py-2 text-right tabular-nums text-soft">{bw.maidens}</td>
+                      <td className="py-2 text-right tabular-nums text-soft">{bw.runs}</td>
+                      <td className="py-2 text-right font-bold tabular-nums">{bw.wickets}</td>
+                      <td className="py-2 text-right tabular-nums text-soft">{Number(bw.economy).toFixed(2)}</td>
+                      <td className="py-2 text-right tabular-nums text-muted">{bw.wides}</td>
+                      <td className="py-2 text-right tabular-nums text-muted">{bw.noBalls}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </Card>
+      ))}
+
+      {(sc.data?.statusText || match.resultText) && (
+        <p className="font-semibold text-accent-text">{match.resultText || sc.data.statusText}</p>
+      )}
+    </div>
+  )
+}
+
 export default function ScorecardPage() {
   const { state, name, teamName, match } = useMatch()
   if (!state?.innings?.length) {
+    if (match.source === 'CRICKETDATA') {
+      return <ProviderScorecard match={match} state={state} />
+    }
+    const snapLines = state?.snapshot?.lines ?? []
+    if (!snapLines.length) return <EmptyState>No scorecard yet.</EmptyState>
     return (
-      <EmptyState>
-        {state?.snapshot ? `Only the provider's score summary is available for this match: ${state.snapshot.lines.map((l) => `${l.inning} ${l.runs}/${l.wickets} (${l.overs})`).join(' · ')}` : 'No scorecard yet.'}
-      </EmptyState>
+      <Card title="Innings scorecard summary">
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead className="text-left text-muted">
+              <tr>
+                <th className="py-1.5">Innings</th>
+                <th className="text-right">Runs</th>
+                <th className="text-right">Wickets</th>
+                <th className="text-right">Overs</th>
+                <th className="text-right">Run Rate</th>
+              </tr>
+            </thead>
+            <tbody>
+              {snapLines.map((l, idx) => (
+                <tr key={idx} className="border-t border-line">
+                  <td className="py-2 font-medium">{l.inning}</td>
+                  <td className="text-right font-bold tabular-nums">{l.runs}</td>
+                  <td className="text-right tabular-nums">{l.wickets}</td>
+                  <td className="text-right tabular-nums text-soft">{l.overs || '–'}</td>
+                  <td className="text-right tabular-nums text-soft">{snapshotRunRate(l.runs, l.overs)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </Card>
     )
   }
+
   return (
     <div className="space-y-4">
       {state.innings.map((inn) => (

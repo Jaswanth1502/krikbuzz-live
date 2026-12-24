@@ -5,7 +5,10 @@ import org.slf4j.LoggerFactory;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.locks.ReentrantLock;
 
 /**
@@ -34,7 +37,18 @@ public class CricketDataSyncService {
             throw new CricketDataException(CricketDataException.Kind.RATE_LIMITED, "A sync is already running");
         }
         try {
-            return importer.importAll(provider.currentMatches(priority));
+            Map<String, ProviderMatch> merged = new LinkedHashMap<>();
+            for (ProviderMatch pm : provider.currentMatches(priority)) {
+                merged.put(pm.externalId(), pm);
+            }
+            try {
+                for (ProviderMatch pm : provider.allMatches(priority)) {
+                    merged.putIfAbsent(pm.externalId(), pm);
+                }
+            } catch (CricketDataException e) {
+                log.warn("CricketData /matches fetch skipped: {} ({})", e.getMessage(), e.kind());
+            }
+            return importer.importAll(new ArrayList<>(merged.values()));
         } finally {
             lock.unlock();
         }

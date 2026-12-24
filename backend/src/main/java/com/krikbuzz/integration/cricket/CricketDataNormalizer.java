@@ -32,18 +32,40 @@ public class CricketDataNormalizer {
         List<ProviderMatch.InningsScore> scores = new ArrayList<>();
         m.path("score").forEach(s -> scores.add(new ProviderMatch.InningsScore(
                 text(s, "inning"), s.path("r").asInt(0), s.path("w").asInt(0), text(s, "o"))));
-        return new ProviderMatch(CricketDataClient.PROVIDER, id, text(m, "name"), format(text(m, "matchType")),
+        List<ProviderMatch.TeamInfo> teamInfo = new ArrayList<>();
+        m.path("teamInfo").forEach(ti -> {
+            String tName = text(ti, "name");
+            if (tName != null) {
+                teamInfo.add(new ProviderMatch.TeamInfo(tName, text(ti, "shortname"), text(ti, "img")));
+            }
+        });
+        String matchName = text(m, "name");
+        return new ProviderMatch(CricketDataClient.PROVIDER, id, matchName, format(text(m, "matchType")),
                 text(m, "status"), text(m, "venue"), gmt(text(m, "dateTimeGMT")), List.copyOf(teams),
                 List.copyOf(scores), bool(m, "matchStarted"), bool(m, "matchEnded"),
-                text(m, "tossWinner"), text(m, "tossChoice"), text(m, "matchWinner"));
+                text(m, "tossWinner"), text(m, "tossChoice"), text(m, "matchWinner"),
+                text(m, "series_id"), seriesNameFrom(matchName), List.copyOf(teamInfo));
+    }
+
+    /**
+     * Extracts the tournament/series name from CricketData's match title, e.g.:
+     * "Services vs Haryana, Group B, Vijay Hazare Trophy Elite 2026-27" -> "Vijay Hazare Trophy Elite 2026-27"
+     * "Thailand vs Uzbekistan, 3rd T20I, Uzbekistan tour of Thailand, 2026" -> "Uzbekistan tour of Thailand, 2026"
+     */
+    static String seriesNameFrom(String matchName) {
+        if (matchName == null) return null;
+        String[] parts = matchName.split(",", 3);
+        if (parts.length == 3 && !parts[2].isBlank()) return parts[2].trim();
+        if (parts.length == 2 && !parts[1].isBlank()) return parts[1].trim();
+        return null;
     }
 
     static MatchFormat format(String matchType) {
         if (matchType == null) return MatchFormat.CUSTOM;
         return switch (matchType.toLowerCase(Locale.ROOT)) {
-            case "t20", "t20i" -> MatchFormat.T20;
-            case "odi" -> MatchFormat.ODI;
-            case "test" -> MatchFormat.TEST;
+            case "t20", "t20i", "it20" -> MatchFormat.T20;
+            case "odi", "od", "list a" -> MatchFormat.ODI;
+            case "test", "fc", "first-class" -> MatchFormat.TEST;
             default -> MatchFormat.CUSTOM;
         };
     }

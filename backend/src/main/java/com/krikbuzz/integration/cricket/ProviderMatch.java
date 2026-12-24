@@ -17,14 +17,27 @@ import java.util.List;
  */
 public record ProviderMatch(String provider, String externalId, String name, MatchFormat format, String statusText,
                             String venue, Instant startTime, List<String> teams, List<InningsScore> scores,
-                            Boolean started, Boolean ended, String tossWinner, String tossChoice, String matchWinner) {
+                            Boolean started, Boolean ended, String tossWinner, String tossChoice, String matchWinner,
+                            String seriesId, String seriesName, List<TeamInfo> teamInfo) {
+
+    /** For callers that don't carry series/teamInfo metadata. */
+    public ProviderMatch(String provider, String externalId, String name, MatchFormat format, String statusText,
+                         String venue, Instant startTime, List<String> teams, List<InningsScore> scores,
+                         Boolean started, Boolean ended, String tossWinner, String tossChoice, String matchWinner) {
+        this(provider, externalId, name, format, statusText, venue, startTime, teams, scores, started, ended,
+                tossWinner, tossChoice, matchWinner, null, null, List.of());
+    }
 
     /** For payloads without toss or winner fields (e.g. CricketData currentMatches). */
     public ProviderMatch(String provider, String externalId, String name, MatchFormat format, String statusText,
                          String venue, Instant startTime, List<String> teams, List<InningsScore> scores,
                          Boolean started, Boolean ended) {
         this(provider, externalId, name, format, statusText, venue, startTime, teams, scores, started, ended,
-                null, null, null);
+                null, null, null, null, null, List.of());
+    }
+
+    /** Optional team metadata provided by CricketData's teamInfo array. */
+    public record TeamInfo(String name, String shortName, String logoUrl) {
     }
 
     /** One innings line, e.g. "India Inning 1": 187/6 in 19.4 overs. */

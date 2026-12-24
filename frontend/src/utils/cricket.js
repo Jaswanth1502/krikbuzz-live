@@ -72,3 +72,93 @@ export function deliveriesFromEvents(events) {
 }
 
 export const SOURCE_LABEL = { SIMULATED: 'Simulated', CRICKETDATA: 'CricketData' }
+
+/** Convert cricket overs string ("48.5" or "50") to legal balls. */
+export function oversToBalls(overs) {
+  if (overs == null || overs === '') return 0
+  const [wholeStr, ballStr] = String(overs).trim().split('.')
+  const whole = Number.parseInt(wholeStr, 10)
+  const balls = ballStr ? Number.parseInt(ballStr, 10) : 0
+  if (Number.isNaN(whole) || Number.isNaN(balls)) return 0
+  return whole * 6 + balls
+}
+
+export const snapshotRunRate = (runs, overs) => {
+  const balls = oversToBalls(overs)
+  return balls > 0 ? ((runs * 6) / balls).toFixed(2) : '–'
+}
+
+/**
+ * Matches score lines (from either state.innings, state.snapshot.lines, or match.scores)
+ * to a specific team object. Handles CricketData labels like "Delhi Inning 1" or "Mumbai Inning 2".
+ */
+export function scoresForTeam(match, state, team) {
+  if (!team) return []
+  const innings = state?.innings ?? []
+  if (innings.length > 0) {
+    return innings
+      .filter((i) => i.battingTeamId === team.id)
+      .map((i) => ({ label: `Innings ${i.number}`, runs: i.runs, wickets: i.wickets, overs: oversText(i.legalBalls) }))
+  }
+  const teamNameLower = team.name?.trim().toLowerCase()
+  const other = match?.homeTeam?.id === team.id ? match?.awayTeam : match?.homeTeam
+  const otherLower = other?.name?.trim().toLowerCase()
+
+  const snapLines = state?.snapshot?.lines ?? []
+  const matchScores = match?.scores ?? []
+  const raw = snapLines.length > 0
+    ? snapLines.map((l) => ({ label: l.inning, teamId: null, runs: l.runs, wickets: l.wickets, overs: l.overs }))
+    : matchScores
+
+  return raw.filter((l) => {
+    if (l.teamId != null) return l.teamId === team.id
+    const lbl = (l.label || '').toLowerCase()
+    if (!lbl || !teamNameLower) return false
+    if (lbl.startsWith(teamNameLower + ' ') || lbl === teamNameLower) return true
+    if (otherLower && lbl.startsWith(otherLower + ' ')) return false
+    return lbl.includes(teamNameLower)
+  })
+}
+
+export function formatScoreLines(lines) {
+  if (!lines?.length) return null
+  const primary = lines.map((l) => `${l.runs}/${l.wickets}`).join(' & ')
+  const last = lines[lines.length - 1]
+  const overs = last.overs ? `${last.overs} ov` : ''
+  return { primary, overs }
+}
+
+export function formatMatchDateTime(iso) {
+  if (!iso) return ''
+  const d = new Date(iso)
+  if (Number.isNaN(d.getTime())) return ''
+  return d.toLocaleString(undefined, {
+    weekday: 'short',
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
+  })
+}
+
+export function formatGmtTime(iso) {
+  if (!iso) return ''
+  const d = new Date(iso)
+  if (Number.isNaN(d.getTime())) return ''
+  return `${d.toISOString().slice(11, 16)} GMT`
+}
+
+export function countdownText(iso) {
+  if (!iso) return ''
+  const diff = new Date(iso).getTime() - Date.now()
+  if (Number.isNaN(diff)) return ''
+  if (diff <= 0) return 'Starting soon'
+  const totalMins = Math.floor(diff / 60000)
+  const days = Math.floor(totalMins / (60 * 24))
+  const hours = Math.floor((totalMins % (60 * 24)) / 60)
+  const mins = totalMins % 60
+  if (days > 0) return `Starts in ${days}d ${hours}h`
+  if (hours > 0) return `Starts in ${hours}h ${mins}m`
+  return `Starts in ${mins}m`
+}

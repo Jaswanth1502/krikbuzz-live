@@ -7,6 +7,7 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 
 import java.time.Instant;
+import java.util.List;
 
 public final class MatchDtos {
 
@@ -26,20 +27,28 @@ public final class MatchDtos {
     public record TournamentSummary(Long id, String name) {
     }
 
+    public record ScoreSummary(String label, Long teamId, int runs, int wickets, String overs) {
+    }
+
     public record MatchResponse(Long id, MatchSource source, String externalId, TournamentSummary tournament,
                                 TeamResponse homeTeam, TeamResponse awayTeam, MatchFormat format,
                                 Integer oversPerInnings, String venue, Instant scheduledStart, MatchStatus status,
                                 Long tossWinnerTeamId, TossDecision tossDecision, Long winnerTeamId,
-                                String resultText, Instant createdAt) {
+                                String resultText, String statusText, List<ScoreSummary> scores, Instant createdAt) {
 
         public static MatchResponse from(Match m) {
+            return from(m, null, List.of());
+        }
+
+        public static MatchResponse from(Match m, String statusText, List<ScoreSummary> scores) {
             return new MatchResponse(m.getId(), m.getSource(), m.getExternalId(),
                     m.getTournament() == null ? null
                             : new TournamentSummary(m.getTournament().getId(), m.getTournament().getName()),
                     TeamResponse.from(m.getHomeTeam()), TeamResponse.from(m.getAwayTeam()), m.getFormat(),
                     m.getOversPerInnings(), m.getVenue(), m.getScheduledStart(), m.getStatus(),
                     m.getTossWinner() == null ? null : m.getTossWinner().getId(), m.getTossDecision(),
-                    m.getWinner() == null ? null : m.getWinner().getId(), m.getResultText(), m.getCreatedAt());
+                    m.getWinner() == null ? null : m.getWinner().getId(), m.getResultText(),
+                    statusText, scores == null ? List.of() : scores, m.getCreatedAt());
         }
     }
 }
