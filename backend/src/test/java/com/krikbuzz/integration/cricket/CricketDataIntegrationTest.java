@@ -203,11 +203,13 @@ class CricketDataIntegrationTest {
     @Test
     void importIsIdempotentAndMapsExternalIds() throws Exception {
         STUB.enqueue(200, fixture());
+        STUB.enqueue(200, "{\"status\":\"success\",\"data\":[]}");
         var first = sync.syncCurrentMatches(CricketProvider.RequestPriority.MANUAL);
         assertThat(first.created()).isEqualTo(2);
 
         provider.clearCache();
         STUB.enqueue(200, fixture());
+        STUB.enqueue(200, "{\"status\":\"success\",\"data\":[]}");
         var second = sync.syncCurrentMatches(CricketProvider.RequestPriority.MANUAL);
         assertThat(second.created()).isZero();
         assertThat(second.updated()).isZero();
@@ -231,6 +233,7 @@ class CricketDataIntegrationTest {
         // a changed score produces exactly one new snapshot and updates the state
         provider.clearCache();
         STUB.enqueue(200, fixture().replace("\"r\": 141, \"w\": 3, \"o\": 15", "\"r\": 150, \"w\": 3, \"o\": 16"));
+        STUB.enqueue(200, "{\"status\":\"success\",\"data\":[]}");
         sync.syncCurrentMatches(CricketProvider.RequestPriority.MANUAL);
         assertThat(snapshotCount(live.getId())).isEqualTo(2);
         assertThat(snapshotCount(done.getId())).isEqualTo(1);
@@ -254,6 +257,7 @@ class CricketDataIntegrationTest {
                 .andExpect(jsonPath("$.dailyLimit").value(100))
                 .andExpect(jsonPath("$.automaticBudget").value(90));
         STUB.enqueue(200, fixture());
+        STUB.enqueue(200, "{\"status\":\"success\",\"data\":[]}");
         mvc.perform(post("/api/v1/admin/integrations/cricketdata/sync").header("Authorization", admin))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.received").value(2));

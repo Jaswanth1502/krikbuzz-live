@@ -39,9 +39,11 @@ describe('ScorecardPage', () => {
     expect(screen.getByText('0.4')).toBeInTheDocument() // bowler overs
   })
 
-  it('explains when only a provider summary exists', () => {
+  it('shows a summary table when only a provider snapshot exists', () => {
     renderWith(<ScorecardPage />, liveValue({ state: { innings: [], snapshot: { lines: [{ inning: 'A Inning 1', runs: 150, wickets: 3, overs: '20' }] } } }))
-    expect(screen.getByText(/Only the provider's score summary/)).toBeInTheDocument()
+    expect(screen.getByText('Innings scorecard summary')).toBeInTheDocument()
+    expect(screen.getByText('A Inning 1')).toBeInTheDocument()
+    expect(screen.getByText('150')).toBeInTheDocument()
   })
 })
 

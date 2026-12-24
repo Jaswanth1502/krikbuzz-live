@@ -11,13 +11,16 @@ const renderPage = () => render(<MemoryRouter><HomePage /></MemoryRouter>)
 
 describe('HomePage', () => {
   beforeEach(() => {
-    matchApi.list.mockImplementation((p) => Promise.resolve({ content: p.status === 'COMPLETED' ? [] : [match], page: { totalPages: 1 } }))
+    matchApi.list.mockImplementation((p) =>
+      Promise.resolve({ content: Array.isArray(p.status) ? [match] : [], page: { totalPages: 1 } }),
+    )
   })
 
   it('shows live matches with their data source', async () => {
     renderPage()
     expect(await screen.findByText('Demo Emeralds')).toBeInTheDocument()
     expect(screen.getByText('Simulated')).toBeInTheDocument()
+    expect(screen.getByText('No upcoming matches scheduled yet.')).toBeInTheDocument()
     expect(screen.getByText('No completed matches yet.')).toBeInTheDocument()
     expect(matchApi.list).toHaveBeenCalledWith(expect.objectContaining({ status: ['LIVE', 'PAUSED', 'INNINGS_BREAK'] }))
   })
