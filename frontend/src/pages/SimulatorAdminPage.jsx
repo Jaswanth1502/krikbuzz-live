@@ -53,9 +53,9 @@ export default function SimulatorAdminPage() {
 
   return (
     <section className="space-y-4">
-      <h1 className="text-2xl font-bold">Demo simulator</h1>
-      <p className="text-sm text-gray-400">Simulated matches use the same event pipeline as real ones and are always labelled “Simulated”. Teams need at least 11 players; demo teams come with full squads.</p>
-      {msg && (msg.ok ? <p className="text-sm text-emerald-300">{msg.text}</p> : <ErrorState message={msg.text} />)}
+      <h1 className="kb-display text-2xl font-bold">Demo simulator</h1>
+      <p className="text-sm text-muted">Simulated matches use the same event pipeline as real ones and are always labelled “Simulated”. Teams need at least 11 players; demo teams come with full squads.</p>
+      {msg && (msg.ok ? <p className="text-sm text-accent-text">{msg.text}</p> : <ErrorState message={msg.text} />)}
       <Card title="New simulated match" action={<Button variant="ghost" onClick={demoTeams} disabled={busy}><Users className="h-4 w-4" />Create demo teams</Button>}>
         <AsyncBlock loading={teams.loading} error={teams.error} onRetry={teams.reload}>
           <form onSubmit={create} className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
@@ -88,12 +88,12 @@ export default function SimulatorAdminPage() {
       </Card>
       <Card title="Simulated matches">
         <AsyncBlock loading={sims.loading} error={sims.error} onRetry={sims.reload} empty={!sims.data?.content?.length} emptyText="No simulated matches yet.">
-          <ul className="divide-y divide-charcoal-800">
+          <ul className="divide-y divide-line">
             {sims.data?.content?.map((m) => (
               <li key={m.id} className="flex flex-wrap items-center gap-3 py-2 text-sm">
-                <Link to={`/matches/${m.id}/live`} className="min-w-0 flex-1 hover:text-emerald-300">
+                <Link to={`/matches/${m.id}/live`} className="min-w-0 flex-1 hover:text-accent-text">
                   #{m.id} {m.homeTeam.shortName} v {m.awayTeam.shortName} · {m.format}{m.oversPerInnings ? ` ${m.oversPerInnings} ov` : ''}
-                  {m.resultText && <span className="text-gray-400"> · {m.resultText}</span>}
+                  {m.resultText && <span className="text-muted"> · {m.resultText}</span>}
                 </Link>
                 <StatusPill status={m.status} />
                 {m.status === 'SCHEDULED' && <Button variant="ghost" disabled={busy} onClick={() => act(() => simulatorApi.start(m.id), `Match #${m.id} started.`)}><Play className="h-4 w-4" />Start</Button>}

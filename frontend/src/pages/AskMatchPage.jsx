@@ -38,24 +38,24 @@ export default function AskMatchPage() {
     }
   }
 
-  if (!user) return <Card title="Ask the Match"><p className="text-sm text-gray-300"><Link to="/login" className="text-emerald-300 underline">Log in</Link> to ask questions about this match.</p></Card>
+  if (!user) return <Card title="Ask the Match"><p className="text-sm text-soft"><Link to="/login" className="text-accent-text underline">Log in</Link> to ask questions about this match.</p></Card>
 
   return (
     <Card title="Ask the Match">
       {status && !status.configured && <ErrorState message="AI answers are not available on this server (no Gemini API key configured)." />}
-      <p className="mb-3 text-sm text-gray-400">Answers use only the stored data for this match. If something isn't in the data, the assistant will say so.</p>
+      <p className="mb-3 text-sm text-muted">Answers use only the stored data for this match. If something isn't in the data, the assistant will say so.</p>
       <div ref={box} className="max-h-[28rem] space-y-3 overflow-y-auto" aria-live="polite">
         {log.map((m, i) => (
-          <div key={i} className={m.role === 'you' ? 'ml-auto max-w-[80%] rounded-lg bg-pitch-800 px-3 py-2 text-sm' : m.role === 'error' ? '' : 'max-w-[85%] rounded-lg bg-charcoal-800 px-3 py-2 text-sm'}>
+          <div key={i} className={m.role === 'you' ? 'ml-auto max-w-[80%] rounded-lg bg-raised px-3 py-2 text-sm' : m.role === 'error' ? '' : 'max-w-[85%] rounded-lg bg-raised px-3 py-2 text-sm'}>
             {m.role === 'error' ? <ErrorState message={m.text} /> : <p className="whitespace-pre-line">{m.text}</p>}
-            {m.meta && <p className="mt-1 text-xs text-gray-500">{m.meta}</p>}
+            {m.meta && <p className="mt-1 text-xs text-faint">{m.meta}</p>}
           </div>
         ))}
-        {busy && <p className="text-sm text-gray-400">Thinking…</p>}
+        {busy && <p className="text-sm text-muted">Thinking…</p>}
       </div>
       {!log.length && (
         <div className="mb-3 flex flex-wrap gap-2">
-          {SUGGESTIONS.map((s) => <button key={s} type="button" onClick={() => ask(s)} disabled={busy || status?.configured === false} className="rounded-full bg-charcoal-800 px-3 py-1 text-xs text-gray-300 ring-1 ring-charcoal-700 hover:text-white disabled:opacity-50">{s}</button>)}
+          {SUGGESTIONS.map((s) => <button key={s} type="button" onClick={() => ask(s)} disabled={busy || status?.configured === false} className="rounded-full bg-raised px-3 py-1 text-xs text-soft ring-1 ring-line-strong hover:text-ink disabled:opacity-50">{s}</button>)}
         </div>
       )}
       <form className="mt-3 flex gap-2" onSubmit={(e) => { e.preventDefault(); ask() }}>

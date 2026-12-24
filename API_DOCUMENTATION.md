@@ -72,7 +72,9 @@ Delivery payload: `{kind:"DELIVERY", bowlerId, strikerId, nonStrikerId, batRuns,
 |---|---|---|
 | GET | `/api/v1/players/{id}/stats` | `{playerId, matches, batting{innings, runs, balls, outs, fours, sixes, highest, average, strikeRate}, bowling{innings, balls, runs, wickets, economy, average, best}, recentBatting[], recentBowling[], dataNote}` from stored deliveries |
 | GET | `/api/v1/players/{id}/projection?battingPosition=4` | `{available, note, batting{metric, expected, testMae, modelVersion}, bowling{…}}`; `available:false` when the ML service is off |
-| GET | `/api/v1/matches/{id}/video` | `{available, provider, message, stream}`; today always `available:false, provider:"none"` |
+| GET | `/api/v1/matches/{id}/video` | `{available, provider:"licensed-link", message, stream}`; `stream` is `{kind: YOUTUBE\|HLS, embedUrl, attribution}` or null. Public |
+| PUT | `/api/v1/admin/matches/{id}/video` | ADMIN. Body `{url, attribution, rightsConfirmed:true}`. `url` is a YouTube watch / live / youtu.be / embed link (stored as a `youtube-nocookie.com` embed) or an https `.m3u8` playlist. 400 if the link is not one of those or `rightsConfirmed` is not true. Records who confirmed the rights and when |
+| DELETE | `/api/v1/admin/matches/{id}/video` | ADMIN. Removes the stream; 204 |
 
 ## Predictions and leaderboard
 

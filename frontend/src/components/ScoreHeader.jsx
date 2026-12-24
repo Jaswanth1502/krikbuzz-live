@@ -15,18 +15,18 @@ export default function ScoreHeader({ live }) {
     const inns = scoreFor(team.id)
     return (
       <div className="flex items-baseline justify-between gap-4">
-        <span className="text-lg font-semibold">{team.name}</span>
-        <span className="font-mono text-2xl font-bold tabular-nums">
+        <span className="kb-display text-xl md:text-2xl">{team.name}</span>
+        <span className="kb-display text-2xl tabular-nums md:text-4xl">
           {inns.length ? inns.map((i) => `${i.runs}/${i.wickets}`).join(' & ') : '–'}
-          {inns.length > 0 && <span className="ml-2 text-sm font-normal text-gray-400">({oversText(inns[inns.length - 1].legalBalls)} ov)</span>}
+          {inns.length > 0 && <span className="ml-2 font-sans text-sm font-medium normal-case not-italic tracking-normal text-muted">({oversText(inns[inns.length - 1].legalBalls)} ov)</span>}
         </span>
       </div>
     )
   }
 
   return (
-    <div className="rounded-2xl bg-gradient-to-br from-pitch-800 via-pitch-900 to-charcoal-900 p-5 ring-1 ring-emerald-900/60">
-      <div className="mb-3 flex flex-wrap items-center gap-2 text-xs text-gray-400">
+    <div className="kb-card bg-panel p-4 ring-1 ring-line md:p-5">
+      <div className="mb-3 flex flex-wrap items-center gap-2 text-xs text-muted">
         <StatusPill status={match.status} />
         <SourcePill source={match.source} />
         <span>{match.format}{match.oversPerInnings ? ` · ${match.oversPerInnings} overs` : ''}</span>
@@ -37,38 +37,38 @@ export default function ScoreHeader({ live }) {
         {teamRow(match.awayTeam)}
       </div>
       {current && !current.completed && state.phase !== 'COMPLETED' && (
-        <div className="mt-4 grid gap-3 border-t border-white/10 pt-4 text-sm sm:grid-cols-3">
+        <div className="mt-4 grid gap-3 border-t border-line pt-4 text-sm sm:grid-cols-3">
           <div>
-            <div className="text-gray-400">Batting</div>
+            <div className="text-muted">Batting</div>
             <div>{name(current.strikerId)}* · {current.batters?.[current.strikerId]?.runs ?? 0} ({current.batters?.[current.strikerId]?.balls ?? 0})</div>
-            <div className="text-gray-300">{name(current.nonStrikerId)} · {current.batters?.[current.nonStrikerId]?.runs ?? 0} ({current.batters?.[current.nonStrikerId]?.balls ?? 0})</div>
+            <div className="text-soft">{name(current.nonStrikerId)} · {current.batters?.[current.nonStrikerId]?.runs ?? 0} ({current.batters?.[current.nonStrikerId]?.balls ?? 0})</div>
           </div>
           <div>
-            <div className="text-gray-400">Bowling</div>
+            <div className="text-muted">Bowling</div>
             <div>{name(current.currentBowlerId)}</div>
-            <div className="text-gray-300">CRR {runRate(current.runs, current.legalBalls)}
+            <div className="text-soft">CRR {runRate(current.runs, current.legalBalls)}
               {current.target && ` · need ${Math.max(0, current.target - current.runs)} from ${Math.max(0, state.oversPerInnings * 6 - current.legalBalls)}`}
             </div>
           </div>
           <div>
-            <div className="text-gray-400">This over</div>
+            <div className="text-muted">This over</div>
             <div className="mt-1 flex flex-wrap gap-1">
               {(current.currentOver ?? []).map((b, i) => <BallChip key={i} label={b} />)}
-              {current.freeHitNext && <span className="text-xs text-amber-300">Free hit next</span>}
+              {current.freeHitNext && <span className="text-xs text-warn">Free hit next</span>}
             </div>
           </div>
         </div>
       )}
       {(match.resultText || state?.result?.text) && (
-        <p className="mt-4 font-semibold text-emerald-300">{match.resultText || state.result.text}</p>
+        <p className="mt-4 font-semibold text-accent-text">{match.resultText || state.result.text}</p>
       )}
       {snapshot && (
-        <p className="mt-3 text-xs text-gray-400">
+        <p className="mt-3 text-xs text-muted">
           Provider score{snapshot.statusText ? `: ${snapshot.statusText}` : ''} · updated {new Date(snapshot.capturedAt).toLocaleTimeString()}
         </p>
       )}
       {state?.tossWinnerTeamId && (
-        <p className="mt-2 text-xs text-gray-400">{teamName(state.tossWinnerTeamId)} won the toss and chose to {state.tossDecision?.toLowerCase()}.</p>
+        <p className="mt-2 text-xs text-muted">{teamName(state.tossWinnerTeamId)} won the toss and chose to {state.tossDecision?.toLowerCase()}.</p>
       )}
     </div>
   )

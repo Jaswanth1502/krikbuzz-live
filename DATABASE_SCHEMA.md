@@ -10,6 +10,7 @@ PostgreSQL 16, owned by Flyway (`backend/src/main/resources/db/migration`). Hibe
 | V1 | `V1__core_schema.sql` | All core tables below |
 | V2 | `V2__simulator.sql` | `simulator_configs`; adds `BATTER_IN` to `match_events.event_type` |
 | V3 | `V3__ai_commentary_context.sql` | `ai_commentary.innings_number`, `event_sequence` (unique per moment / innings summary); `ai_conversations.context_sequence` |
+| V4 | `V4__match_video.sql` | `match_video_streams` (one licensed stream link per match) |
 
 ## Tables
 
@@ -33,6 +34,7 @@ PostgreSQL 16, owned by Flyway (`backend/src/main/resources/db/migration`). Hibe
 | `win_predictions` | WinPrediction (prediction) | probabilities in [0,1]; `evaluated` flag; unique (match, event_sequence, model_version) |
 | `player_predictions` | PlayerPrediction (prediction) | `evaluated` flag |
 | `simulator_configs` | SimulatorConfig (simulator) | PK/FK match (cascade); ordered XIs as JSONB; seed; ball interval 50–60000 ms |
+| `match_video_streams` | MatchVideoStream (video) | PK/FK match (cascade); kind YOUTUBE/HLS; embed URL must be https (http only for localhost); FK `rights_confirmed_by` user + timestamp |
 | `api_usage` | ApiUsage (integration.cricket) | unique (provider, usage_date) — daily quota tracking |
 
 ## Transaction boundaries (planned use)

@@ -210,9 +210,10 @@ None open.
 | Simulated vs real data always labelled | ✅ `SourcePill` on cards and match header; AI answers and the commentary page say when data is simulated |
 | Live updates with gap detection and reconnect replay | ✅ `useLiveMatch` + `liveSocket` (tested) |
 | Token refresh with a single shared refresh call | ✅ tested |
-| Video | ✅ placeholder from `GET /matches/{id}/video` (no provider configured) |
+| Video | ✅ player on the Live tab for an admin-attached licensed stream (YouTube Live or HLS); clear message when none. HLS playback checked in headless Chrome with a local test pattern; YouTube embeds could not be loaded from the test sandbox |
+| Look and feel | ✅ Night (default) and Day themes with a switch, KB badge logo and favicon, mobile bottom tab bar |
 | `npm test` / `build` / `lint` | ✅ 22 tests · build OK (route-level code splitting) · lint: 0 errors, 4 React-hooks style warnings |
-| Backend additions | ✅ player stats (checked equal to the scorecard for every player of a full T20), ML projection, video placeholder |
+| Backend additions | ✅ player stats (checked equal to the scorecard for every player of a full T20), ML projection, licensed video links (V4) |
 
 ## Stage 14 acceptance (verified 2026-12-21)
 

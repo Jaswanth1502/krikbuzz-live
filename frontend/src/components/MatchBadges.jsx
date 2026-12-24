@@ -1,7 +1,7 @@
 import { Pill } from './ui.jsx'
 
 export function StatusPill({ status }) {
-  if (status === 'LIVE') return <Pill tone="live"><span className="h-1.5 w-1.5 animate-pulse rounded-full bg-white" />LIVE</Pill>
+  if (status === 'LIVE') return <Pill tone="live"><span className="h-1.5 w-1.5 animate-pulse rounded-full bg-on-live" />LIVE</Pill>
   if (status === 'COMPLETED') return <Pill tone="good">Result</Pill>
   return <Pill>{status?.replace('_', ' ')}</Pill>
 }

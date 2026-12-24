@@ -21,10 +21,10 @@ export default function MatchCentreLayout() {
     <MatchContext.Provider value={live}>
       <div className="space-y-4">
         <ScoreHeader live={live} />
-        <nav className="flex gap-1 overflow-x-auto border-b border-charcoal-700" aria-label="Match sections">
+        <nav className="kb-scroll-x -mx-4 flex gap-1 border-b border-line px-4 md:mx-0 md:px-0" aria-label="Match sections">
           {TABS.map(([path, label]) => (
             <NavLink key={path} to={path} end
-              className={({ isActive }) => `whitespace-nowrap border-b-2 px-3 py-2 text-sm ${isActive ? 'border-emerald-400 text-emerald-300' : 'border-transparent text-gray-400 hover:text-white'}`}>
+              className={({ isActive }) => `whitespace-nowrap border-b-2 px-3 py-2.5 text-sm font-semibold ${isActive ? 'border-accent text-ink' : 'border-transparent text-muted hover:text-ink'}`}>
               {label}
             </NavLink>
           ))}

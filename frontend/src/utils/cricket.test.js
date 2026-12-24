@@ -16,11 +16,12 @@ describe('cricket utils', () => {
   })
 
   it('colours engine labels by what happened', () => {
-    expect(ballTone('W+1')).toContain('red')
-    expect(ballTone('4')).toContain('sky')
-    expect(ballTone('4lb')).toContain('amber')
-    expect(ballTone('1wd')).toContain('amber')
-    expect(ballTone('0')).toContain('charcoal')
+    expect(ballTone('W+1')).toContain('bg-live')
+    expect(ballTone('4')).toContain('bg-info')
+    expect(ballTone('6')).toContain('bg-six')
+    expect(ballTone('4lb')).toContain('warn')
+    expect(ballTone('1wd')).toContain('warn')
+    expect(ballTone('0')).toContain('bg-raised-2')
   })
 
   it('numbers deliveries: a wide does not use up a ball', () => {

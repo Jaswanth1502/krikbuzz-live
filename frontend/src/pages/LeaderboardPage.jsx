@@ -16,20 +16,20 @@ export default function LeaderboardPage() {
 
   return (
     <section className="space-y-4">
-      <h1 className="flex items-center gap-2 text-2xl font-bold"><Trophy className="h-6 w-6 text-emerald-400" />Leaderboard</h1>
-      <p className="text-sm text-gray-400">{scope === 'GLOBAL' ? 'All matches' : `${scope.toLowerCase()} #${ref}`} · points from settled predictions. Ties share a rank.</p>
+      <h1 className="kb-display flex items-center gap-2 text-2xl font-bold"><Trophy className="h-6 w-6 text-accent-text" />Leaderboard</h1>
+      <p className="text-sm text-muted">{scope === 'GLOBAL' ? 'All matches' : `${scope.toLowerCase()} #${ref}`} · points from settled predictions. Ties share a rank.</p>
       {data?.me && (
-        <div className="rounded-xl bg-pitch-800 p-4 text-sm ring-1 ring-emerald-900">
+        <div className="kb-card bg-raised p-4 text-sm ring-1 ring-line">
           You are <span className="font-bold">#{data.me.rank}</span> with {data.me.points} points ({data.me.correct}/{data.me.total} correct).
         </div>
       )}
       <Card>
         <AsyncBlock loading={loading} error={error} onRetry={reload} empty={!data?.rows?.length} emptyText="No settled predictions yet.">
           <table className="w-full text-sm">
-            <thead className="text-left text-gray-400"><tr><th className="py-1">Rank</th><th>Fan</th><th className="text-right">Points</th><th className="text-right">Correct</th></tr></thead>
+            <thead className="text-left text-muted"><tr><th className="py-1">Rank</th><th>Fan</th><th className="text-right">Points</th><th className="text-right">Correct</th></tr></thead>
             <tbody>
               {data?.rows?.map((r) => (
-                <tr key={r.userId} className={`border-t border-charcoal-800 ${r.userId === user?.id ? 'text-emerald-300' : ''}`}>
+                <tr key={r.userId} className={`border-t border-line ${r.userId === user?.id ? 'text-accent-text' : ''}`}>
                   <td className="py-2 font-mono">{r.rank}</td><td>{r.displayName || r.username}</td>
                   <td className="text-right font-semibold">{r.points}</td><td className="text-right">{r.correct}/{r.total}</td>
                 </tr>
@@ -39,7 +39,7 @@ export default function LeaderboardPage() {
           {pages > 1 && (
             <div className="mt-3 flex items-center justify-center gap-3">
               <Button variant="ghost" disabled={page === 0} onClick={() => setParams({ scope, ...(ref ? { ref } : {}), page: page - 1 })}>Previous</Button>
-              <span className="text-sm text-gray-400">Page {page + 1} of {pages}</span>
+              <span className="text-sm text-muted">Page {page + 1} of {pages}</span>
               <Button variant="ghost" disabled={page + 1 >= pages} onClick={() => setParams({ scope, ...(ref ? { ref } : {}), page: page + 1 })}>Next</Button>
             </div>
           )}

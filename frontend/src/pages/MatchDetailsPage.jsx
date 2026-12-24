@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { RefreshCw, VideoOff } from 'lucide-react'
+import { PlayCircle, RefreshCw, VideoOff } from 'lucide-react'
 import { Button, Card, Loading } from '../components/ui.jsx'
 import { useMatch } from '../context/MatchContext.jsx'
 import useAsync from '../hooks/useAsync.js'
@@ -26,15 +26,15 @@ function ProviderRefresh({ match, onDone }) {
       <Button variant="ghost" onClick={refresh} disabled={status.busy}>
         <RefreshCw className="h-4 w-4" aria-hidden="true" />{status.busy ? 'Refreshing…' : 'Refresh from CricketData'}
       </Button>
-      {status.message && <span className="text-gray-400" role="status">{status.message}</span>}
+      {status.message && <span className="text-muted" role="status">{status.message}</span>}
     </div>
   )
 }
 
 function Row({ label, children }) {
   return (
-    <div className="flex justify-between gap-4 border-b border-charcoal-800 py-2 text-sm last:border-0">
-      <span className="text-gray-400">{label}</span>
+    <div className="flex justify-between gap-4 border-b border-line py-2 text-sm last:border-0">
+      <span className="text-muted">{label}</span>
       <span className="text-right">{children}</span>
     </div>
   )
@@ -64,10 +64,16 @@ export default function MatchDetailsPage() {
         {match.source === 'CRICKETDATA' && isAdmin(user) && <ProviderRefresh match={match} onDone={reloadMatch} />}
       </Card>
       <Card title="Video">
-        {video.loading ? <Loading /> : (
-          <div className="flex flex-col items-center gap-2 py-6 text-center text-sm text-gray-400">
+        {video.loading ? <Loading /> : video.data?.available ? (
+          <div className="flex flex-col items-center gap-2 py-6 text-center text-sm">
+            <PlayCircle className="h-8 w-8 text-accent-text" aria-hidden="true" />
+            <span>Live video from {video.data.stream.attribution}.</span>
+            <Link to="live" className="font-semibold text-accent-text">Watch on the Live tab</Link>
+          </div>
+        ) : (
+          <div className="flex flex-col items-center gap-2 py-6 text-center text-sm text-muted">
             <VideoOff className="h-8 w-8" aria-hidden="true" />
-            {video.data?.available ? 'Licensed video is available.' : (video.data?.message || video.error || 'Video is not available.')}
+            {video.data?.message || video.error || 'No live video for this match.'}
           </div>
         )}
       </Card>
@@ -75,9 +81,9 @@ export default function MatchDetailsPage() {
         <Card key={t.id} title={`${t.name} squad`}>
           {squad(t.id).length ? (
             <ul className="grid grid-cols-2 gap-1 text-sm">
-              {squad(t.id).map((p) => <li key={p.id}><Link to={`/players/${p.id}`} className="hover:text-emerald-300">{p.fullName}</Link> <span className="text-xs text-gray-500">{p.role?.replace('_', ' ').toLowerCase()}</span></li>)}
+              {squad(t.id).map((p) => <li key={p.id}><Link to={`/players/${p.id}`} className="hover:text-accent-text">{p.fullName}</Link> <span className="text-xs text-faint">{p.role?.replace('_', ' ').toLowerCase()}</span></li>)}
             </ul>
-          ) : <p className="text-sm text-gray-400">No squad stored for this team.</p>}
+          ) : <p className="text-sm text-muted">No squad stored for this team.</p>}
         </Card>
       ))}
     </div>

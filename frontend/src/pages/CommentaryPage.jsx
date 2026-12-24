@@ -51,18 +51,18 @@ export default function CommentaryPage() {
     <div className="grid gap-4 lg:grid-cols-3">
       <Card title="Ball by ball" className="lg:col-span-2">
         {balls.length ? (
-          <ol className="divide-y divide-charcoal-800">
+          <ol className="divide-y divide-line">
             {balls.map((b, i) => {
               const overEnd = b.legal && b.ball === 6
               return (
                 <li key={b.sequence} className="py-2">
-                  {overEnd && i > 0 && <div className="mb-2 text-xs uppercase tracking-wide text-gray-500">End of over {b.over + 1} · {b.total}/{b.wickets}</div>}
+                  {overEnd && i > 0 && <div className="mb-2 text-xs uppercase tracking-wide text-faint">End of over {b.over + 1} · {b.total}/{b.wickets}</div>}
                   <div className="flex items-start gap-3 text-sm">
-                    <span className="w-10 shrink-0 font-mono text-gray-400">{b.over}.{b.ball}</span>
+                    <span className="w-10 shrink-0 font-mono text-muted">{b.over}.{b.ball}</span>
                     <BallChip label={ballLabel(b)} />
                     <div>
                       <p>{describe(b, name)}</p>
-                      {aiBySeq[b.sequence] && <p className="mt-1 text-gray-300 italic">{aiBySeq[b.sequence].content}</p>}
+                      {aiBySeq[b.sequence] && <p className="mt-1 text-soft italic">{aiBySeq[b.sequence].content}</p>}
                     </div>
                   </div>
                 </li>
@@ -76,15 +76,15 @@ export default function CommentaryPage() {
           <div key={inn.number} className="mb-4 space-y-2 text-sm">
             <div className="font-semibold">Innings {inn.number}</div>
             {summary[inn.number]?.data ? <p>{summary[inn.number].data.content}</p>
-              : summary[inn.number]?.error ? <p className="text-red-300">{summary[inn.number].error}</p>
+              : summary[inn.number]?.error ? <p className="text-danger">{summary[inn.number].error}</p>
                 : (
-                  <button type="button" className="text-emerald-300 underline disabled:opacity-50" disabled={summary[inn.number]?.loading}
+                  <button type="button" className="text-accent-text underline disabled:opacity-50" disabled={summary[inn.number]?.loading}
                     onClick={() => loadSummary(inn.number)}>
                     {summary[inn.number]?.loading ? 'Loading…' : user ? 'Show summary' : 'Show summary (log in to generate a new one)'}
                   </button>
                 )}
           </div>
-        )) : <p className="text-sm text-gray-400">Summaries appear once an innings is complete.</p>}
+        )) : <p className="text-sm text-muted">Summaries appear once an innings is complete.</p>}
       </Card>
     </div>
   )

@@ -36,8 +36,8 @@ export default function AdminDashboardPage() {
   return (
     <section className="space-y-4">
       <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-bold">Admin dashboard</h1>
-        <Link to="/admin/simulator" className="rounded-lg bg-emerald-500 px-4 py-2 text-sm font-semibold text-pitch-950">Demo simulator</Link>
+        <h1 className="kb-display text-2xl font-bold">Admin dashboard</h1>
+        <Link to="/admin/simulator" className="rounded-lg bg-accent px-4 py-2 text-sm font-semibold text-on-accent">Demo simulator</Link>
       </div>
       <div className="grid gap-4 lg:grid-cols-2">
         <Card title="CricketData (real matches)">
@@ -49,7 +49,7 @@ export default function AdminDashboardPage() {
                 <p>Requests today: {cd.data.usageToday?.requestsMade ?? 0} of {cd.data.dailyLimit} ({cd.data.automaticBudget} for automatic polling)</p>
                 {cd.data.usageToday?.providerHitsToday != null && <p>Provider reports {cd.data.usageToday.providerHitsToday}/{cd.data.usageToday.providerHitsLimit} hits</p>}
                 <Button variant="ghost" onClick={runSync} disabled={!cd.data.configured || sync?.loading}>{sync?.loading ? 'Syncing…' : 'Sync current matches now'}</Button>
-                {sync?.data && <p className="text-emerald-300">Received {sync.data.received}, created {sync.data.created}, updated {sync.data.updated}, skipped {sync.data.skipped}.</p>}
+                {sync?.data && <p className="text-accent-text">Received {sync.data.received}, created {sync.data.created}, updated {sync.data.updated}, skipped {sync.data.skipped}.</p>}
                 {sync?.error && <ErrorState message={sync.error} />}
               </div>
             )}
@@ -68,12 +68,12 @@ export default function AdminDashboardPage() {
       </div>
       <Card title="Flagged chat messages">
         <AsyncBlock loading={flagged.loading} error={flagged.error} onRetry={flagged.reload} empty={!flagged.data?.length} emptyText="Nothing waiting for review.">
-          <ul className="divide-y divide-charcoal-800 text-sm">
+          <ul className="divide-y divide-line text-sm">
             {flagged.data?.map((m) => (
               <li key={m.id} className="flex flex-wrap items-center gap-3 py-2">
                 <div className="min-w-0 flex-1">
                   <p>{m.content}</p>
-                  <p className="text-xs text-gray-400">{m.username} · match #{m.matchId} · {m.moderationReason}</p>
+                  <p className="text-xs text-muted">{m.username} · match #{m.matchId} · {m.moderationReason}</p>
                 </div>
                 <Button variant="ghost" onClick={() => moderate(m.id, 'approve')}>Approve</Button>
                 <Button variant="danger" onClick={() => moderate(m.id, 'hide')}>Hide</Button>
@@ -85,16 +85,16 @@ export default function AdminDashboardPage() {
       <Card title="Newest users">
         <AsyncBlock loading={users.loading} error={users.error} onRetry={users.reload} empty={!users.data?.content?.length}>
           <table className="w-full text-sm">
-            <thead className="text-left text-gray-400"><tr><th>User</th><th>Email</th><th>Role</th><th>Joined</th></tr></thead>
+            <thead className="text-left text-muted"><tr><th>User</th><th>Email</th><th>Role</th><th>Joined</th></tr></thead>
             <tbody>
               {users.data?.content?.map((u) => (
-                <tr key={u.id} className="border-t border-charcoal-800">
+                <tr key={u.id} className="border-t border-line">
                   <td className="py-1.5">{u.displayName || u.username}</td><td>{u.email}</td><td>{u.role}</td><td>{new Date(u.createdAt).toLocaleDateString()}</td>
                 </tr>
               ))}
             </tbody>
           </table>
-          <p className="mt-2 text-xs text-gray-500">{users.data?.page?.totalElements} users in total</p>
+          <p className="mt-2 text-xs text-faint">{users.data?.page?.totalElements} users in total</p>
         </AsyncBlock>
       </Card>
     </section>

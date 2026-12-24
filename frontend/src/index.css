@@ -1,15 +1,128 @@
 @import "tailwindcss";
 
-@theme {
-  --color-pitch-950: #04130c;
-  --color-pitch-900: #072117;
-  --color-pitch-800: #0b2e20;
-  --color-charcoal-900: #121614;
-  --color-charcoal-800: #1b211e;
-  --color-charcoal-700: #262e2a;
-  --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
+/*
+ * Two themes share one set of semantic colour names. Components use only these names (bg-panel, text-muted,
+ * text-accent-text, ...); the values come from CSS variables set by [data-theme] on <html>.
+ *   Night (default): broadcast black with signal coral and ice blue.
+ *   Day: ivory paper with red-ball oxblood and pitch green.
+ */
+@theme inline {
+  --color-canvas: var(--kb-canvas);
+  --color-panel: var(--kb-panel);
+  --color-raised: var(--kb-raised);
+  --color-raised-2: var(--kb-raised-2);
+  --color-line: var(--kb-line);
+  --color-line-strong: var(--kb-line-strong);
+  --color-ink: var(--kb-ink);
+  --color-soft: var(--kb-soft);
+  --color-muted: var(--kb-muted);
+  --color-faint: var(--kb-faint);
+  --color-accent: var(--kb-accent);
+  --color-accent-hover: var(--kb-accent-hover);
+  --color-on-accent: var(--kb-on-accent);
+  --color-accent-text: var(--kb-accent-text);
+  --color-live: var(--kb-live);
+  --color-on-live: #ffffff;
+  --color-danger: var(--kb-danger);
+  --color-warn: var(--kb-warn);
+  --color-info: var(--kb-info);
+  --color-on-info: var(--kb-on-info);
+  --color-good: var(--kb-good);
+  --color-six: var(--kb-six);
+  --color-on-six: var(--kb-on-six);
+  --font-sans: var(--kb-font-body);
+  --font-display: var(--kb-font-display);
+}
+
+:root,
+[data-theme='night'] {
+  color-scheme: dark;
+  --kb-canvas: #0b0b0d;
+  --kb-panel: #141417;
+  --kb-raised: #1b1b1f;
+  --kb-raised-2: #24242a;
+  --kb-line: #26262b;
+  --kb-line-strong: #33333a;
+  --kb-ink: #ffffff;
+  --kb-soft: #d9d9df;
+  --kb-muted: #9b9ba5;
+  --kb-faint: #777781;
+  --kb-accent: #ff4b3a;
+  --kb-accent-hover: #ff6656;
+  --kb-on-accent: #140504;
+  --kb-accent-text: #ff6a5b;
+  --kb-live: #ff4b3a;
+  --kb-danger: #ff8a80;
+  --kb-warn: #fbbf24;
+  --kb-info: #38bdf8;
+  --kb-on-info: #04131c;
+  --kb-good: #4ade80;
+  --kb-six: #f5c542;
+  --kb-on-six: #1a1302;
+  --kb-font-body: 'Inter Tight', ui-sans-serif, system-ui, sans-serif;
+  --kb-font-display: 'Barlow Condensed', 'Inter Tight', ui-sans-serif, sans-serif;
+  --kb-radius: 4px;
+}
+
+[data-theme='day'] {
+  color-scheme: light;
+  --kb-canvas: #f4efe4;
+  --kb-panel: #fffcf5;
+  --kb-raised: #f8f3e9;
+  --kb-raised-2: #efe7d6;
+  --kb-line: #e2d8c4;
+  --kb-line-strong: #d3c6ac;
+  --kb-ink: #1d1a16;
+  --kb-soft: #3a352e;
+  --kb-muted: #6f675b;
+  --kb-faint: #857c6d;
+  --kb-accent: #8c1d26;
+  --kb-accent-hover: #a3252f;
+  --kb-on-accent: #fff8ee;
+  --kb-accent-text: #8c1d26;
+  --kb-live: #b4232c;
+  --kb-danger: #a3252f;
+  --kb-warn: #8a5a00;
+  --kb-info: #1f6a4f;
+  --kb-on-info: #ffffff;
+  --kb-good: #1f6a4f;
+  --kb-six: #b8862b;
+  --kb-on-six: #ffffff;
+  --kb-font-body: 'Manrope', ui-sans-serif, system-ui, sans-serif;
+  --kb-font-display: 'Fraunces', Georgia, serif;
+  --kb-radius: 14px;
 }
 
 body {
-  @apply bg-pitch-950 text-white antialiased;
+  @apply bg-canvas text-ink antialiased;
+  font-family: var(--kb-font-body);
+}
+
+/* Headlines: condensed italic capitals at Night, an editorial serif by Day. */
+.kb-display {
+  font-family: var(--kb-font-display);
+  font-weight: 800;
+  font-style: italic;
+  text-transform: uppercase;
+  letter-spacing: 0.01em;
+}
+[data-theme='day'] .kb-display {
+  font-weight: 600;
+  font-style: normal;
+  text-transform: none;
+  letter-spacing: -0.01em;
+}
+
+/* Theme-shaped corners: square broadcast cards at Night, soft paper cards by Day. */
+.kb-card {
+  border-radius: var(--kb-radius);
+}
+
+/* Horizontal tab strips scroll with the finger on phones and hide the scrollbar. */
+.kb-scroll-x {
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.kb-scroll-x::-webkit-scrollbar {
+  display: none;
 }

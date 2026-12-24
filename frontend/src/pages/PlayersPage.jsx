@@ -12,7 +12,7 @@ export default function PlayersPage() {
 
   return (
     <section className="space-y-4">
-      <h1 className="text-2xl font-bold">Players</h1>
+      <h1 className="kb-display text-2xl font-bold">Players</h1>
       <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); setQuery(q.trim()); setPage(0) }}>
         <input aria-label="Search players" className={inputClass} value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search by name" />
         <Button type="submit">Search</Button>
@@ -22,9 +22,9 @@ export default function PlayersPage() {
           <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
             {data?.content?.map((p) => (
               <li key={p.id}>
-                <Link to={`/players/${p.id}`} className="block rounded-lg bg-charcoal-800 px-3 py-2 hover:ring-1 hover:ring-emerald-500/60">
+                <Link to={`/players/${p.id}`} className="block rounded-lg bg-raised px-3 py-2 hover:ring-1 hover:ring-accent/60">
                   <div className="font-semibold">{p.fullName}</div>
-                  <div className="text-xs text-gray-400">{p.teamShortName ?? 'No team'} · {p.role?.replace('_', ' ').toLowerCase() ?? 'role unknown'}</div>
+                  <div className="text-xs text-muted">{p.teamShortName ?? 'No team'} · {p.role?.replace('_', ' ').toLowerCase() ?? 'role unknown'}</div>
                 </Link>
               </li>
             ))}
@@ -32,7 +32,7 @@ export default function PlayersPage() {
           {data?.page?.totalPages > 1 && (
             <div className="mt-3 flex items-center justify-center gap-3">
               <Button variant="ghost" disabled={page === 0} onClick={() => setPage(page - 1)}>Previous</Button>
-              <span className="text-sm text-gray-400">Page {page + 1} of {data.page.totalPages}</span>
+              <span className="text-sm text-muted">Page {page + 1} of {data.page.totalPages}</span>
               <Button variant="ghost" disabled={page + 1 >= data.page.totalPages} onClick={() => setPage(page + 1)}>Next</Button>
             </div>
           )}

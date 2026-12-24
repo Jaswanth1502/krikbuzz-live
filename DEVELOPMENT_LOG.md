@@ -180,3 +180,18 @@
   demand" for insights; the error path behaved as designed.
 - Results: backend 129 tests, frontend 22, lint 0 errors, build OK; headless Chrome check of Match details and the
   refresh button with no console errors.
+
+## 2026-12-24: Themes, logo, mobile layout and live video
+
+- Chosen design: Night (broadcast dark, default) and Day (ivory) themes with a switch in the header; slanted KB badge
+  logo, new favicon, Barlow Condensed / Inter Tight (Night) and Fraunces / Manrope (Day). All pages moved to semantic
+  colour tokens. Chart team colours replaced with pairs that pass the colour-blind validator in each theme.
+- Mobile: bottom tab bar (Matches, Leaders, Players, Admin, Me), swipeable match tabs, log out on the profile page.
+- Live video: `match_video_streams` (V4), admin `PUT/DELETE /admin/matches/{id}/video` with a required rights
+  confirmation, `StoredVideoProvider` replaces `NoVideoProvider`. Player on the Live tab: YouTube via
+  youtube-nocookie iframe, HLS natively or through lazily loaded `hls.js`. `VIDEO_ALLOW_LOCAL_HTTP` (default false)
+  allows http://localhost links for local testing only.
+- Checked: an admin attached a locally generated HLS test pattern through the UI and it played in headless Chrome
+  in both themes, desktop and mobile, with no console errors. YouTube could not be reached from the sandbox.
+- Results: backend 136 tests, frontend 27, lint 0 errors, build OK. One local backend run failed once in
+  `WinProbabilityIntegrationTest` while the ML service was also running locally; two reruns passed.

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import BallChip from '../components/BallChip.jsx'
+import VideoPlayer from '../components/VideoPlayer.jsx'
 import WinProbabilityBar from '../components/WinProbabilityBar.jsx'
 import { Card, EmptyState } from '../components/ui.jsx'
 import { useMatch } from '../context/MatchContext.jsx'
@@ -21,7 +22,12 @@ export default function LiveScoreboardPage() {
   }, [match.id])
 
   if (!state || !current) {
-    return <EmptyState>{match.source === 'SIMULATED' ? 'The match has not started yet.' : 'No ball-by-ball data for this match yet; see the provider score above.'}</EmptyState>
+    return (
+      <div className="space-y-4">
+        <VideoPlayer match={match} />
+        <EmptyState>{match.source === 'SIMULATED' ? 'The match has not started yet.' : 'No ball-by-ball data for this match yet; see the provider score above.'}</EmptyState>
+      </div>
+    )
   }
   const atCrease = [current.strikerId, current.nonStrikerId].filter(Boolean)
   const bowler = current.bowlers?.[current.currentBowlerId]
@@ -30,14 +36,15 @@ export default function LiveScoreboardPage() {
   return (
     <div className="grid gap-4 lg:grid-cols-3">
       <div className="space-y-4 lg:col-span-2">
+        <VideoPlayer match={match} />
         <Card title={`Innings ${current.number} · ${current.runs}/${current.wickets} (${oversText(current.legalBalls)})`}>
           <table className="w-full text-sm">
-            <thead className="text-left text-gray-400"><tr><th>Batter</th><th className="text-right">R</th><th className="text-right">B</th><th className="text-right">4s</th><th className="text-right">6s</th><th className="text-right">SR</th></tr></thead>
+            <thead className="text-left text-muted"><tr><th>Batter</th><th className="text-right">R</th><th className="text-right">B</th><th className="text-right">4s</th><th className="text-right">6s</th><th className="text-right">SR</th></tr></thead>
             <tbody>
               {atCrease.map((id) => {
                 const b = current.batters?.[id] ?? { runs: 0, balls: 0, fours: 0, sixes: 0 }
                 return (
-                  <tr key={id} className="border-t border-charcoal-800">
+                  <tr key={id} className="border-t border-line">
                     <td className="py-1.5">{name(id)}{id === current.strikerId && ' *'}</td>
                     <td className="text-right font-semibold">{b.runs}</td><td className="text-right">{b.balls}</td>
                     <td className="text-right">{b.fours}</td><td className="text-right">{b.sixes}</td><td className="text-right">{strikeRate(b.runs, b.balls)}</td>
@@ -47,11 +54,11 @@ export default function LiveScoreboardPage() {
             </tbody>
           </table>
           {bowler && (
-            <p className="mt-3 text-sm text-gray-300">
+            <p className="mt-3 text-sm text-soft">
               Bowling: <span className="font-semibold">{name(current.currentBowlerId)}</span> {oversText(bowler.legalBalls)}-{bowler.maidens}-{bowler.runsConceded}-{bowler.wickets} · econ {economy(bowler.runsConceded, bowler.legalBalls)}
             </p>
           )}
-          {lastWicket && <p className="mt-1 text-xs text-gray-400">Last wicket: {name(lastWicket.batterId)} at {lastWicket.runs}/{lastWicket.wicket} ({lastWicket.overs} ov)</p>}
+          {lastWicket && <p className="mt-1 text-xs text-muted">Last wicket: {name(lastWicket.batterId)} at {lastWicket.runs}/{lastWicket.wicket} ({lastWicket.overs} ov)</p>}
         </Card>
         <Card title="Recent deliveries">
           {balls.length ? (
@@ -66,9 +73,9 @@ export default function LiveScoreboardPage() {
         <Card title="AI commentary">
           {ai.length ? (
             <ul className="space-y-3 text-sm">
-              {ai.slice(0, 8).map((c) => <li key={c.id}><span className="text-xs text-emerald-300">{c.type}</span><p>{c.content}</p></li>)}
+              {ai.slice(0, 8).map((c) => <li key={c.id}><span className="text-xs text-accent-text">{c.type}</span><p>{c.content}</p></li>)}
             </ul>
-          ) : <p className="text-sm text-gray-400">No AI commentary for this match (it appears on wickets, boundaries and over ends when Gemini is enabled).</p>}
+          ) : <p className="text-sm text-muted">No AI commentary for this match (it appears on wickets, boundaries and over ends when Gemini is enabled).</p>}
         </Card>
       </div>
     </div>

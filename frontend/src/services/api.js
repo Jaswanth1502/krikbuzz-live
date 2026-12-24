@@ -68,6 +68,8 @@ export const adminApi = {
   approveMessage: (id) => post(`/admin/chat/messages/${id}/approve`, {}),
   cricketData: () => get('/admin/integrations/cricketdata'),
   syncCricketData: () => post('/admin/integrations/cricketdata/sync'),
+  attachVideo: (matchId, body) => put(`/admin/matches/${matchId}/video`, body),
+  removeVideo: (matchId) => apiClient.delete(`/admin/matches/${matchId}/video`).then(() => null),
   syncCricketDataMatch: (externalId) => post(`/admin/integrations/cricketdata/matches/${encodeURIComponent(externalId)}/sync`),
 }
 

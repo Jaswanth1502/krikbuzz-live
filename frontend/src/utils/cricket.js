@@ -32,11 +32,11 @@ export function ballLabel(d) {
 }
 
 export function ballTone(label) {
-  if (label.startsWith('W')) return 'bg-red-600 text-white'
-  if (/^4/.test(label) && !/[a-z]/.test(label.replace('(fh)', ''))) return 'bg-sky-600 text-white'
-  if (/^6/.test(label) && !/[a-z]/.test(label.replace('(fh)', ''))) return 'bg-emerald-500 text-pitch-950'
-  if (/wd|nb|lb|\db/.test(label)) return 'bg-amber-500/80 text-pitch-950'
-  return 'bg-charcoal-700 text-gray-200'
+  if (label.startsWith('W')) return 'bg-live text-on-live'
+  if (/^4/.test(label) && !/[a-z]/.test(label.replace('(fh)', ''))) return 'bg-info text-on-info'
+  if (/^6/.test(label) && !/[a-z]/.test(label.replace('(fh)', ''))) return 'bg-six text-on-six'
+  if (/wd|nb|lb|\db/.test(label)) return 'bg-warn/20 text-warn ring-1 ring-warn/50'
+  return 'bg-raised-2 text-soft'
 }
 
 /** Runs a delivery adds to the batting side's total. */

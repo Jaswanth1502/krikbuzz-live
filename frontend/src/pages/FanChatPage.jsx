@@ -63,8 +63,8 @@ export default function FanChatPage() {
           {messages.length === 0 && <EmptyState>No messages yet. Start the conversation!</EmptyState>}
           {messages.map((m) => (
             <div key={m.id} className={`text-sm ${m.userId === user?.id ? 'text-right' : ''}`}>
-              <span className="text-xs text-gray-400">{m.displayName || m.username} · {new Date(m.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
-              <p className={`inline-block max-w-[85%] rounded-lg px-3 py-1.5 ${m.userId === user?.id ? 'bg-pitch-800' : 'bg-charcoal-800'} ml-2`}>{m.content}</p>
+              <span className="text-xs text-muted">{m.displayName || m.username} · {new Date(m.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
+              <p className={`inline-block max-w-[85%] rounded-lg px-3 py-1.5 ${m.userId === user?.id ? 'bg-raised' : 'bg-raised'} ml-2`}>{m.content}</p>
             </div>
           ))}
         </div>
@@ -74,8 +74,8 @@ export default function FanChatPage() {
           <input aria-label="Message" className={inputClass} value={text} maxLength={500} onChange={(e) => setText(e.target.value)} placeholder="Say something about the match…" />
           <Button type="submit" disabled={busy || !text.trim()} aria-label="Send"><Send className="h-4 w-4" /></Button>
         </form>
-      ) : <p className="mt-3 text-sm text-gray-300"><Link to="/login" className="text-emerald-300 underline">Log in</Link> to chat. Links are not allowed; keep it friendly.</p>}
-      {notice && <p className={`mt-2 text-sm ${notice.ok ? 'text-amber-300' : 'text-red-300'}`}>{notice.text}</p>}
+      ) : <p className="mt-3 text-sm text-soft"><Link to="/login" className="text-accent-text underline">Log in</Link> to chat. Links are not allowed; keep it friendly.</p>}
+      {notice && <p className={`mt-2 text-sm ${notice.ok ? 'text-warn' : 'text-danger'}`}>{notice.text}</p>}
     </Card>
   )
 }

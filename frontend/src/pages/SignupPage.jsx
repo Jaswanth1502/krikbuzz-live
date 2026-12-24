@@ -32,7 +32,7 @@ export default function SignupPage() {
 
   return (
     <div className="mx-auto max-w-sm space-y-6">
-      <h1 className="text-2xl font-bold">Create your account</h1>
+      <h1 className="kb-display text-2xl font-bold">Create your account</h1>
       <form onSubmit={submit} className="space-y-4">
         <Field label="Email"><input type="email" className={inputClass} value={form.email} onChange={set('email')} autoComplete="email" required /></Field>
         <Field label="Username" hint="3–30 letters, digits or underscores">
@@ -45,7 +45,7 @@ export default function SignupPage() {
         {error && <ErrorState message={error} />}
         <Button type="submit" disabled={busy} className="w-full">{busy ? 'Creating…' : 'Sign up'}</Button>
       </form>
-      <p className="text-sm text-gray-400">Already have an account? <Link to="/login" className="text-emerald-300 underline">Log in</Link></p>
+      <p className="text-sm text-muted">Already have an account? <Link to="/login" className="text-accent-text underline">Log in</Link></p>
     </div>
   )
 }

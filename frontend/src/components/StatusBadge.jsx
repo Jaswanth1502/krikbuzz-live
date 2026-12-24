@@ -1,7 +1,7 @@
 const STYLES = {
-  loading: 'bg-charcoal-700 text-gray-300',
-  online: 'bg-emerald-500/15 text-emerald-300 ring-1 ring-emerald-500/40',
-  offline: 'bg-red-500/15 text-red-300 ring-1 ring-red-500/40',
+  loading: 'bg-raised-2 text-soft',
+  online: 'bg-accent/15 text-accent-text ring-1 ring-accent/40',
+  offline: 'bg-danger/15 text-danger ring-1 ring-danger/40',
 }
 
 export default function StatusBadge({ state, children }) {

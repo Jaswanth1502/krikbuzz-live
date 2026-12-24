@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom'
-import { ArrowRight, Radio } from 'lucide-react'
+import { ArrowRight } from 'lucide-react'
 import StatusBadge from '../components/StatusBadge.jsx'
 import MatchCard from '../components/MatchCard.jsx'
 import { AsyncBlock, Card } from '../components/ui.jsx'
@@ -14,13 +14,14 @@ export default function HomePage() {
 
   return (
     <section className="space-y-6">
-      <div className="rounded-2xl bg-gradient-to-br from-pitch-800 to-charcoal-900 p-8 ring-1 ring-charcoal-700">
-        <h1 className="flex items-center gap-2 text-3xl font-bold"><Radio className="h-7 w-7 text-emerald-400" />Krikbuzz Live</h1>
-        <p className="mt-2 max-w-2xl text-gray-300">
+      <div className="kb-card border-l-4 border-accent bg-panel p-6 ring-1 ring-line md:p-10">
+        <p className="text-xs font-semibold uppercase tracking-[0.25em] text-accent-text">Krikbuzz Live</p>
+        <h1 className="kb-display mt-2 text-4xl leading-none md:text-6xl">Every ball. Live.</h1>
+        <p className="mt-2 max-w-2xl text-soft">
           Ball-by-ball scores, fan predictions, match chat, AI analysis and win probability. Real fixtures come from CricketData;
           demo matches from our simulator are always labelled.
         </p>
-        <Link to="/matches" className="mt-4 inline-flex items-center gap-1 font-semibold text-emerald-300">All matches <ArrowRight className="h-4 w-4" /></Link>
+        <Link to="/matches" className="mt-4 inline-flex items-center gap-1 font-semibold text-accent-text">All matches <ArrowRight className="h-4 w-4" /></Link>
       </div>
 
       <Card title="Live now">
@@ -42,7 +43,7 @@ export default function HomePage() {
       </Card>
 
       <div className="flex items-center gap-3 text-sm">
-        <span className="text-gray-400">Backend</span>
+        <span className="text-muted">Backend</span>
         {status === 'loading' && <StatusBadge state="loading">Checking…</StatusBadge>}
         {status === 'online' && <StatusBadge state="online">Online · v{info.version}</StatusBadge>}
         {status === 'offline' && <StatusBadge state="offline">Unreachable ({error})</StatusBadge>}
