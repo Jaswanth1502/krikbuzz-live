@@ -11,6 +11,7 @@ import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.RestClient;
+import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestClientResponseException;
 
 import java.util.Set;
@@ -107,6 +108,9 @@ public class GeminiClient {
             throw new AiException(AiException.Kind.BAD_RESPONSE, "Gemini HTTP " + s);
         } catch (ResourceAccessException e) {
             throw new AiException(AiException.Kind.TRANSIENT, "Gemini unreachable: " + e.getClass().getSimpleName());
+        } catch (RestClientException e) {
+            // e.g. the read timing out while the body is being extracted (seen live under Gemini load)
+            throw new AiException(AiException.Kind.TRANSIENT, "Gemini response failed: " + e.getClass().getSimpleName());
         }
     }
 

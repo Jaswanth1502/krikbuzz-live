@@ -27,6 +27,8 @@ final class GeminiStub implements AutoCloseable {
     private final HttpServer server;
     private final ConcurrentLinkedQueue<Reply> script = new ConcurrentLinkedQueue<>();
     final List<Request> requests = new CopyOnWriteArrayList<>();
+    /** When > 0, the stub sends headers and part of the body, then stalls this long (a slow upstream). */
+    volatile long stallBodyMs = 0;
     volatile Function<Request, Reply> fallback = r -> new Reply(200, text("Stub commentary.", "STOP"));
 
     GeminiStub() throws IOException {
@@ -42,7 +44,20 @@ final class GeminiStub implements AutoCloseable {
             ex.getResponseHeaders().add("Content-Type", "application/json");
             ex.sendResponseHeaders(r.status(), bytes.length);
             try (OutputStream os = ex.getResponseBody()) {
-                os.write(bytes);
+                if (stallBodyMs > 0) {
+                    os.write(bytes, 0, Math.min(10, bytes.length));
+                    os.flush();
+                    try {
+                        Thread.sleep(stallBodyMs);
+                    } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                    }
+                    os.write(bytes, Math.min(10, bytes.length), bytes.length - Math.min(10, bytes.length));
+                } else {
+                    os.write(bytes);
+                }
+            } catch (IOException ignored) {
+                // client gave up (read timeout); nothing to do
             }
         });
         server.setExecutor(Executors.newCachedThreadPool());
@@ -58,6 +73,7 @@ final class GeminiStub implements AutoCloseable {
     }
 
     void reset() {
+        stallBodyMs = 0;
         script.clear();
         requests.clear();
     }

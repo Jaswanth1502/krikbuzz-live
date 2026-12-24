@@ -49,6 +49,9 @@ apiClient.interceptors.response.use(
 /** Human-readable message from an RFC 7807 problem response or a network error. */
 export function errorMessage(error) {
   const d = error?.response?.data
+  // upstream AI trouble: the technical detail is for logs, fans get a plain message
+  if (d?.aiError === 'TRANSIENT') return 'The AI service is busy or unreachable right now. Please try again in a minute.'
+  if (d?.aiError === 'RATE_LIMITED') return 'The AI service has reached its usage limit. Please try again later.'
   if (d?.errors) return Object.entries(d.errors).map(([k, v]) => `${k}: ${v}`).join(', ')
   return d?.detail || d?.message || error?.message || 'Something went wrong'
 }

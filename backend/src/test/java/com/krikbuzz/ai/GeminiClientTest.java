@@ -116,6 +116,13 @@ class GeminiClientTest {
     }
 
     @Test
+    void readTimeoutWhileReadingTheBodyIsTransientNotAServerError() {
+        stub.stallBodyMs = 5000; // longer than the 3 s read timeout, after headers were sent
+        stub.enqueue(200, GeminiStub.text("late", "STOP"));
+        assertKind(AiException.Kind.TRANSIENT);
+    }
+
+    @Test
     void repliesCutByTheTokenLimitEndOnAFullSentence() {
         assertThat(GeminiClient.trimToSentence("Karnataka chased well. They needed 222 and the target of"))
                 .isEqualTo("Karnataka chased well.");

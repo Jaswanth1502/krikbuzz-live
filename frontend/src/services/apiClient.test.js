@@ -42,6 +42,7 @@ describe('apiClient', () => {
 
   it('reads RFC 7807 problem details', () => {
     expect(errorMessage({ response: { data: { detail: 'Match 9 not found' } } })).toBe('Match 9 not found')
+    expect(errorMessage({ response: { data: { detail: 'Gemini HTTP 503', aiError: 'TRANSIENT' } } })).toMatch(/AI service is busy/)
     expect(errorMessage({ response: { data: { detail: 'Validation failed', errors: { login: 'must not be blank' } } } })).toBe('login: must not be blank')
   })
 })
