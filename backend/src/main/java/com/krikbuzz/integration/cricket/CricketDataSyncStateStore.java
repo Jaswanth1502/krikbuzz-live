@@ -24,6 +24,8 @@ public class CricketDataSyncStateStore {
     private static final String KEY_LAST_SERIES = "cricketdata:sync:last-series-discovery";
     private static final String KEY_LAST_CURRENT = "cricketdata:sync:last-current-matches";
     private static final String KEY_LAST_CRICSCORE = "cricketdata:sync:last-cricscore";
+    private static final String KEY_SERIES_BACKOFF = "cricketdata:sync:series-backoff-until";
+    private static final String KEY_CURRENT_BACKOFF = "cricketdata:sync:current-backoff-until";
     private static final String KEY_FOLLOWED_SERIES = "cricketdata:sync:followed-series";
     private static final String KEY_SCORECARD_COUNT_PREFIX = "cricketdata:scorecard:count:";
 
@@ -34,6 +36,8 @@ public class CricketDataSyncStateStore {
     private final AtomicReference<Instant> memLastSeries = new AtomicReference<>();
     private final AtomicReference<Instant> memLastCurrent = new AtomicReference<>();
     private final AtomicReference<Instant> memLastCricScore = new AtomicReference<>();
+    private final AtomicReference<Instant> memSeriesBackoff = new AtomicReference<>();
+    private final AtomicReference<Instant> memCurrentBackoff = new AtomicReference<>();
     private final AtomicReference<List<SeriesSelector.SeriesSummary>> memFollowed = new AtomicReference<>(List.of());
     private final java.util.concurrent.ConcurrentHashMap<String, Integer> memScorecardCounts = new java.util.concurrent.ConcurrentHashMap<>();
 
@@ -44,10 +48,12 @@ public class CricketDataSyncStateStore {
     }
 
     public boolean isSeriesDiscoveryDue(Duration interval) {
+        if (isBackedOff(KEY_SERIES_BACKOFF, memSeriesBackoff.get())) return false;
         return isDue(KEY_LAST_SERIES, memLastSeries.get(), interval);
     }
 
     public boolean isCurrentMatchesDue(Duration interval) {
+        if (isBackedOff(KEY_CURRENT_BACKOFF, memCurrentBackoff.get())) return false;
         return isDue(KEY_LAST_CURRENT, memLastCurrent.get(), interval);
     }
 
@@ -94,9 +100,11 @@ public class CricketDataSyncStateStore {
     public void markSeriesDiscoveryDone(List<SeriesSelector.SeriesSummary> followed, Duration ttl) {
         Instant now = clock.instant();
         memLastSeries.set(now);
+        memSeriesBackoff.set(null);
         memFollowed.set(List.copyOf(followed));
         Duration safeTtl = ttl.compareTo(Duration.ofHours(1)) < 0 ? Duration.ofHours(1) : ttl;
         try {
+            redis.delete(KEY_SERIES_BACKOFF);
             redis.opsForValue().set(KEY_LAST_SERIES, now.toString(), safeTtl);
             redis.opsForValue().set(KEY_FOLLOWED_SERIES, mapper.writeValueAsString(followed), safeTtl);
         } catch (Exception e) {
@@ -104,14 +112,39 @@ public class CricketDataSyncStateStore {
         }
     }
 
+    /** Records a discovery failure while keeping the previously followed series intact. */
+    public void markSeriesDiscoveryFailed(Duration backoff) {
+        Instant until = clock.instant().plus(backoff);
+        memSeriesBackoff.set(until);
+        Duration safeTtl = backoff.compareTo(Duration.ofMinutes(1)) < 0 ? Duration.ofMinutes(1) : backoff;
+        try {
+            redis.opsForValue().set(KEY_SERIES_BACKOFF, until.toString(), safeTtl);
+        } catch (Exception e) {
+            log.warn("Redis unavailable while saving series discovery backoff: {}", e.getMessage());
+        }
+    }
+
     public void markCurrentMatchesDone(Duration ttl) {
         Instant now = clock.instant();
         memLastCurrent.set(now);
+        memCurrentBackoff.set(null);
         Duration safeTtl = ttl.compareTo(Duration.ofMinutes(10)) < 0 ? Duration.ofMinutes(10) : ttl;
         try {
+            redis.delete(KEY_CURRENT_BACKOFF);
             redis.opsForValue().set(KEY_LAST_CURRENT, now.toString(), safeTtl);
         } catch (Exception e) {
             log.warn("Redis unavailable while saving currentMatches timestamp: {}", e.getMessage());
+        }
+    }
+
+    public void markCurrentMatchesFailed(Duration backoff) {
+        Duration safe = backoff.compareTo(Duration.ofMinutes(30)) < 0 ? Duration.ofMinutes(30) : backoff;
+        Instant until = clock.instant().plus(safe);
+        memCurrentBackoff.set(until);
+        try {
+            redis.opsForValue().set(KEY_CURRENT_BACKOFF, until.toString(), safe);
+        } catch (Exception e) {
+            log.warn("Redis unavailable while saving currentMatches backoff: {}", e.getMessage());
         }
     }
 
@@ -132,13 +165,22 @@ public class CricketDataSyncStateStore {
         memLastSeries.set(null);
         memLastCurrent.set(null);
         memLastCricScore.set(null);
+        memSeriesBackoff.set(null);
+        memCurrentBackoff.set(null);
         memFollowed.set(List.of());
         memScorecardCounts.clear();
         try {
             String day = java.time.LocalDate.now(clock.withZone(java.time.ZoneOffset.UTC)).toString();
-            redis.delete(List.of(KEY_LAST_SERIES, KEY_LAST_CURRENT, KEY_LAST_CRICSCORE, KEY_FOLLOWED_SERIES,
+            redis.delete(List.of(KEY_LAST_SERIES, KEY_LAST_CURRENT, KEY_LAST_CRICSCORE,
+                    KEY_SERIES_BACKOFF, KEY_CURRENT_BACKOFF, KEY_FOLLOWED_SERIES,
                     KEY_SCORECARD_COUNT_PREFIX + day));
         } catch (Exception ignored) { }
+    }
+
+    private boolean isBackedOff(String key, Instant memFallback) {
+        Instant until = readInstant(key);
+        if (until == null) until = memFallback;
+        return until != null && clock.instant().isBefore(until);
     }
 
     private boolean isDue(String key, Instant memFallback, Duration interval) {

@@ -13,6 +13,7 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
+import java.time.Instant;
 import java.util.Map;
 
 /**
@@ -94,11 +95,27 @@ public class MatchEventStore {
         initialize(match);
         MatchState row = lock(match.getId());
         MatchScoreState state = read(row.getState());
-        if (isDuplicate(match, source, externalEventId)) return new Appended(row.getLastSequence(), state, true);
+        if (snapshot != null && snapshot.capturedAt() != null) {
+            state.lastCheckedAt = snapshot.capturedAt();
+        }
+        if (isDuplicate(match, source, externalEventId)) {
+            row.setState(write(state));
+            return new Appended(row.getLastSequence(), state, true);
+        }
         state.snapshot = snapshot;
         MatchEvent stored = store(match, row, state, source, MatchEventType.SCORE_SNAPSHOT, write(snapshot), externalEventId);
         row.setState(write(state));
         return new Appended(stored.getSequence(), state, false);
+    }
+
+    /** Records that a successful provider check included this match without creating a score event. */
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public void touchLastChecked(Match match, Instant checkedAt) {
+        initialize(match);
+        MatchState row = lock(match.getId());
+        MatchScoreState state = read(row.getState());
+        state.lastCheckedAt = checkedAt;
+        row.setState(write(state));
     }
 
     private boolean isDuplicate(Match match, MatchSource source, String externalEventId) {

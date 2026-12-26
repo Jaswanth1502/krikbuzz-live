@@ -1,4 +1,4 @@
-import { ballLabel, ballTone, deliveriesFromEvents, isScoreDelayed, oversText, scoresForTeam } from './cricket.js'
+import { ballLabel, ballTone, deliveriesFromEvents, isResultAwaited, isScoreDelayed, lastUpdatedIso, oversText, scoresForTeam } from './cricket.js'
 import { events } from '../test/fixtures.js'
 
 describe('cricket utils', () => {
@@ -73,5 +73,38 @@ describe('cricket utils', () => {
     expect(isScoreDelayed(missing, null, now)).toBe(true)
     expect(isScoreDelayed(sim, null, now)).toBe(false)
     expect(isScoreDelayed(done, null, now)).toBe(false)
+  })
+
+  it('uses backend scoreDelayThresholdMs and detects stale LIVE matches as result awaited', () => {
+    const now = Date.parse('2026-12-26T18:00:00Z')
+    // 30m old with 40m backend threshold -> NOT delayed
+    const throttledOk = {
+      source: 'CRICKETDATA',
+      format: 'T20',
+      status: 'LIVE',
+      scheduledStart: '2026-12-26T16:00:00Z',
+      lastUpdatedAt: '2026-12-26T17:30:00Z',
+      scoreDelayThresholdMs: 40 * 60 * 1000,
+    }
+    expect(isScoreDelayed(throttledOk, null, now)).toBe(false)
+    // 41m old with 40m backend threshold -> delayed
+    expect(isScoreDelayed({ ...throttledOk, lastUpdatedAt: '2026-12-26T17:19:00Z' }, null, now)).toBe(true)
+
+    // Stale LIVE matches by format
+    const t20Stale = { source: 'CRICKETDATA', format: 'T20', status: 'LIVE', scheduledStart: '2026-12-26T11:59:00Z' }
+    const odiStale = { source: 'CRICKETDATA', format: 'ODI', status: 'LIVE', scheduledStart: '2026-12-26T06:59:00Z' }
+    const testStale = { source: 'CRICKETDATA', format: 'TEST', status: 'LIVE', scheduledStart: '2026-12-20T17:59:00Z' }
+    const t20Ok = { source: 'CRICKETDATA', format: 'T20', status: 'LIVE', scheduledStart: '2026-12-26T13:00:00Z' }
+    expect(isResultAwaited(t20Stale, now)).toBe(true)
+    expect(isResultAwaited(odiStale, now)).toBe(true)
+    expect(isResultAwaited(testStale, now)).toBe(true)
+    expect(isResultAwaited(t20Ok, now)).toBe(false)
+    expect(isScoreDelayed(t20Stale, null, now)).toBe(false)
+
+    // lastUpdatedIso prefers newest timestamp across lastCheckedAt, snapshot.capturedAt and lastUpdatedAt
+    expect(lastUpdatedIso(
+      { lastUpdatedAt: '2026-12-26T17:55:00Z' },
+      { snapshot: { capturedAt: '2026-12-26T17:00:00Z' } },
+    )).toBe('2026-12-26T17:55:00Z')
   })
 })

@@ -72,12 +72,14 @@ class CricketDataIntegrationTest {
     @Autowired MockMvc mvc;
     @Autowired com.krikbuzz.ai.MatchContextBuilder aiContext;
     @Autowired TestUsers testUsers;
+    @Autowired org.springframework.data.redis.core.StringRedisTemplate redis;
 
     @BeforeEach
     void reset() {
         STUB.reset();
         provider.clearCache();
         stateStore.reset();
+        redis.delete("cricketdata:scorecard:" + RECORDED_ID);
         jdbc.update("DELETE FROM api_usage");
         jdbc.update("DELETE FROM matches WHERE source = 'CRICKETDATA'");
         jdbc.update("DELETE FROM teams WHERE external_source = 'CRICKETDATA'");

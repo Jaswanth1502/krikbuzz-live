@@ -38,17 +38,22 @@ public final class MatchDtos {
                                 Integer oversPerInnings, String venue, Instant scheduledStart, MatchStatus status,
                                 MatchCategory category, Long tossWinnerTeamId, TossDecision tossDecision,
                                 Long winnerTeamId, String resultText, String statusText, List<ScoreSummary> scores,
-                                Instant lastUpdatedAt, Instant createdAt) {
+                                Instant lastUpdatedAt, Long scoreDelayThresholdMs, Instant createdAt) {
 
         public static MatchResponse from(Match m) {
-            return from(m, null, List.of(), null);
+            return from(m, null, List.of(), null, null);
         }
 
         public static MatchResponse from(Match m, String statusText, List<ScoreSummary> scores) {
-            return from(m, statusText, scores, null);
+            return from(m, statusText, scores, null, null);
         }
 
         public static MatchResponse from(Match m, String statusText, List<ScoreSummary> scores, Instant lastUpdatedAt) {
+            return from(m, statusText, scores, lastUpdatedAt, null);
+        }
+
+        public static MatchResponse from(Match m, String statusText, List<ScoreSummary> scores,
+                                         Instant lastUpdatedAt, Long scoreDelayThresholdMs) {
             return new MatchResponse(m.getId(), m.getSource(), m.getExternalId(),
                     m.getTournament() == null ? null
                             : new TournamentSummary(m.getTournament().getId(), m.getTournament().getName()),
@@ -57,7 +62,8 @@ public final class MatchDtos {
                     m.getCategory() == null ? MatchCategory.OTHER : m.getCategory(),
                     m.getTossWinner() == null ? null : m.getTossWinner().getId(), m.getTossDecision(),
                     m.getWinner() == null ? null : m.getWinner().getId(), m.getResultText(),
-                    statusText, scores == null ? List.of() : scores, lastUpdatedAt, m.getCreatedAt());
+                    statusText, scores == null ? List.of() : scores, lastUpdatedAt, scoreDelayThresholdMs,
+                    m.getCreatedAt());
         }
     }
 }

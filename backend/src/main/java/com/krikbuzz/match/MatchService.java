@@ -3,6 +3,7 @@ package com.krikbuzz.match;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.krikbuzz.common.ConflictException;
 import com.krikbuzz.common.ResourceNotFoundException;
+import com.krikbuzz.integration.cricket.CricketDataSyncService;
 import com.krikbuzz.match.MatchDtos.CategoryMatchesResponse;
 import com.krikbuzz.match.MatchDtos.MatchRequest;
 import com.krikbuzz.match.MatchDtos.MatchResponse;
@@ -15,6 +16,7 @@ import com.krikbuzz.tournament.TournamentService;
 import jakarta.persistence.criteria.Expression;
 import jakarta.persistence.criteria.JoinType;
 import jakarta.persistence.criteria.Order;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -47,14 +49,17 @@ public class MatchService {
     private final ObjectMapper mapper;
     private final TeamService teamService;
     private final TournamentService tournamentService;
+    private final ObjectProvider<CricketDataSyncService> syncService;
 
     public MatchService(MatchRepository matches, MatchStateRepository states, ObjectMapper mapper,
-                        TeamService teamService, TournamentService tournamentService) {
+                        TeamService teamService, TournamentService tournamentService,
+                        ObjectProvider<CricketDataSyncService> syncService) {
         this.matches = matches;
         this.states = states;
         this.mapper = mapper;
         this.teamService = teamService;
         this.tournamentService = tournamentService;
+        this.syncService = syncService;
     }
 
     public Page<MatchResponse> list(Set<MatchStatus> statuses, MatchSource source, Pageable pageable) {
@@ -198,7 +203,7 @@ public class MatchService {
         }
     }
 
-    private static MatchResponse toResponse(Match m, MatchScoreState st) {
+    private MatchResponse toResponse(Match m, MatchScoreState st) {
         if (st == null) return MatchResponse.from(m);
         if (st.innings != null && !st.innings.isEmpty()) {
             List<ScoreSummary> lines = st.innings.stream()
@@ -212,9 +217,19 @@ public class MatchService {
             List<ScoreSummary> lines = snap.lines() == null ? List.of() : snap.lines().stream()
                     .map(l -> new ScoreSummary(l.inning(), null, l.runs(), l.wickets(), l.overs()))
                     .toList();
-            return MatchResponse.from(m, snap.statusText(), lines, snap.capturedAt());
+            Instant lastUpdated = st.lastCheckedAt != null ? st.lastCheckedAt : snap.capturedAt();
+            Long delayThresholdMs = m.getSource() == MatchSource.CRICKETDATA ? currentDelayThresholdMs() : null;
+            return MatchResponse.from(m, snap.statusText(), lines, lastUpdated, delayThresholdMs);
+        }
+        if (st.lastCheckedAt != null && m.getSource() == MatchSource.CRICKETDATA) {
+            return MatchResponse.from(m, null, List.of(), st.lastCheckedAt, currentDelayThresholdMs());
         }
         return MatchResponse.from(m);
+    }
+
+    private long currentDelayThresholdMs() {
+        CricketDataSyncService svc = syncService.getIfAvailable();
+        return svc != null ? svc.scoreDelayThresholdMs() : CricketDataSyncService.MIN_SCORE_DELAY_THRESHOLD.toMillis();
     }
 
     private static ScoreSummary fromInnings(MatchScoreState.Innings inn) {

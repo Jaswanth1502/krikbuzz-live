@@ -16,6 +16,14 @@ export default function useAsync(loader, deps = []) {
       .catch((e) => id === active.current && setState({ data: null, error: errorMessage(e), loading: false }))
   }, [run])
 
+  /** Re-runs the loader silently without showing a loading flash or clearing existing data. */
+  const refresh = useCallback(() => {
+    const id = ++active.current
+    return run()
+      .then((data) => id === active.current && setState({ data, error: null, loading: false }))
+      .catch(() => {})
+  }, [run])
+
   useEffect(() => {
     reload()
     return () => {
@@ -23,5 +31,5 @@ export default function useAsync(loader, deps = []) {
     }
   }, [reload])
 
-  return { ...state, reload, setData: (data) => setState((s) => ({ ...s, data })) }
+  return { ...state, reload, refresh, setData: (data) => setState((s) => ({ ...s, data })) }
 }

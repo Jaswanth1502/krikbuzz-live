@@ -33,8 +33,8 @@ public class CricketDataScorecardController {
 
     private static final Logger log = LoggerFactory.getLogger(CricketDataScorecardController.class);
     private static final String CACHE_PREFIX = "cricketdata:scorecard:";
-    private static final Duration COMPLETED_TTL = Duration.ofHours(24);
-    private static final Duration LIVE_TTL = Duration.ofMinutes(2);
+    private static final Duration COMPLETED_TTL = Duration.ofDays(30);
+    private static final Duration LIVE_TTL = Duration.ofDays(7);
 
     private final MatchRepository matches;
     private final CricketDataProvider provider;

@@ -108,4 +108,24 @@ describe('LiveMatchesPage', () => {
     expect(await screen.findByRole('heading', { name: 'International' })).toBeInTheDocument()
     expect(matchApi.byCategory).toHaveBeenCalledWith(expect.objectContaining({ perCategory: 6 }))
   })
+
+  it('refreshes silently every 60 seconds only while the tab is visible', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    try {
+      renderAt('/matches')
+      await screen.findByText('South Africa')
+      expect(matchApi.byCategory).toHaveBeenCalledTimes(1)
+
+      Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'hidden' })
+      vi.advanceTimersByTime(60_000)
+      expect(matchApi.byCategory).toHaveBeenCalledTimes(1)
+
+      Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'visible' })
+      vi.advanceTimersByTime(60_000)
+      await waitFor(() => expect(matchApi.byCategory).toHaveBeenCalledTimes(2))
+      expect(screen.getByText('South Africa')).toBeInTheDocument()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
 })

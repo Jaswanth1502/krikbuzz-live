@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Card, EmptyState, Loading } from '../components/ui.jsx'
+import { Button, Card, EmptyState, Loading } from '../components/ui.jsx'
 import { useMatch } from '../context/MatchContext.jsx'
-import { matchApi } from '../services/api.js'
+import { adminApi, matchApi } from '../services/api.js'
+import { errorMessage } from '../services/apiClient.js'
+import { useAuthStore, isAdmin } from '../store/authStore.js'
 import { economy, oversText, resolveSnapshotLines, snapshotRunRate, strikeRate, titleCase } from '../utils/cricket.js'
 
 function dismissalText(b, name) {
@@ -12,7 +14,11 @@ function dismissalText(b, name) {
 }
 
 function ProviderScorecard({ match, state }) {
+  const user = useAuthStore((s) => s.user)
+  const admin = isAdmin(user)
   const [sc, setSc] = useState({ loading: true, data: null })
+  const [syncing, setSyncing] = useState(false)
+  const [syncError, setSyncError] = useState(null)
   const [activeInn, setActiveInn] = useState(0)
 
   useEffect(() => {
@@ -24,11 +30,30 @@ function ProviderScorecard({ match, state }) {
     }
     load()
     if (match.status === 'LIVE') {
-      const id = setInterval(load, 60000)
+      const id = setInterval(() => {
+        if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return
+        load()
+      }, 60000)
       return () => { cancelled = true; clearInterval(id) }
     }
     return () => { cancelled = true }
   }, [match.id, match.status])
+
+  const loadFromProvider = () => {
+    if (!match.externalId || syncing) return
+    setSyncing(true)
+    setSyncError(null)
+    adminApi.syncCricketDataScorecard(match.externalId)
+      .then((data) => setSc({ loading: false, data }))
+      .catch((e) => setSyncError(errorMessage(e)))
+      .finally(() => setSyncing(false))
+  }
+
+  const adminButton = admin && match.externalId && match.status !== 'SCHEDULED' ? (
+    <Button type="button" variant="ghost" disabled={syncing} onClick={loadFromProvider}>
+      {syncing ? 'Loading…' : sc.data?.available ? 'Refresh scorecard' : 'Load scorecard'}
+    </Button>
+  ) : null
 
   if (sc.loading) return <Loading />
 
@@ -37,9 +62,17 @@ function ProviderScorecard({ match, state }) {
     : []
   if (!innings.length) {
     const snapLines = state?.snapshot?.lines ?? []
-    if (!snapLines.length) return <EmptyState>{sc.data?.note || 'No scorecard yet.'}</EmptyState>
+    if (!snapLines.length) {
+      return (
+        <div className="space-y-3">
+          <EmptyState>{sc.data?.note || 'No scorecard yet.'}</EmptyState>
+          {adminButton && <div className="flex items-center justify-center gap-3">{adminButton}</div>}
+          {syncError && <p className="text-center text-sm text-live">{syncError}</p>}
+        </div>
+      )
+    }
     return (
-      <Card title="Innings scorecard summary">
+      <Card title="Innings scorecard summary" action={adminButton}>
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
             <thead className="text-left text-muted">
@@ -68,6 +101,7 @@ function ProviderScorecard({ match, state }) {
           <p className="mt-3 font-semibold text-accent-text">{match.resultText || state.snapshot.statusText}</p>
         )}
         {sc.data?.note && <p className="mt-2 text-xs text-muted">{sc.data.note}</p>}
+        {syncError && <p className="mt-2 text-sm text-live">{syncError}</p>}
       </Card>
     )
   }
@@ -98,13 +132,17 @@ function ProviderScorecard({ match, state }) {
             </button>
           )}
         </div>
-        {sc.data?.updatedAt && (
-          <span className="text-xs text-muted">
-            Updated {new Date(sc.data.updatedAt).toLocaleTimeString()}
-            {match.status === 'LIVE' ? ' · auto-refreshes every 60s' : ''}
-          </span>
-        )}
+        <div className="flex flex-wrap items-center gap-3">
+          {sc.data?.updatedAt && (
+            <span className="text-xs text-muted">
+              Updated {new Date(sc.data.updatedAt).toLocaleString()}
+              {match.status === 'LIVE' ? ' · refreshes every 60s' : ''}
+            </span>
+          )}
+          {adminButton}
+        </div>
       </div>
+      {syncError && <p className="text-sm text-live">{syncError}</p>}
 
       {visibleInnings.map((inn, idx) => (
         <Card
