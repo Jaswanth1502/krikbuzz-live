@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import BallChip from '../components/BallChip.jsx'
-import VideoPlayer from '../components/VideoPlayer.jsx'
+import WatchTogether from '../components/WatchTogether.jsx'
 import WinProbabilityBar from '../components/WinProbabilityBar.jsx'
 import { Card, EmptyState } from '../components/ui.jsx'
 import { useMatch } from '../context/MatchContext.jsx'
@@ -24,9 +24,10 @@ export default function LiveScoreboardPage() {
 
   if (!state || !current) {
     return (
+      <div className="space-y-4">
+      <WatchTogether match={match} state={state} />
       <div className="grid gap-4 lg:grid-cols-3">
         <div className="space-y-4 lg:col-span-2">
-          <VideoPlayer match={match} />
           {snapLines.length > 0 ? (
             <Card title="Innings summary">
               <div className="overflow-x-auto">
@@ -86,6 +87,7 @@ export default function LiveScoreboardPage() {
           </Card>
         </div>
       </div>
+      </div>
     )
   }
   const atCrease = [current.strikerId, current.nonStrikerId].filter(Boolean)
@@ -93,9 +95,10 @@ export default function LiveScoreboardPage() {
   const lastWicket = current.fallOfWickets?.[current.fallOfWickets.length - 1]
 
   return (
+    <div className="space-y-4">
+    <WatchTogether match={match} state={state} />
     <div className="grid gap-4 lg:grid-cols-3">
       <div className="space-y-4 lg:col-span-2">
-        <VideoPlayer match={match} />
         <Card title={`Innings ${current.number} · ${current.runs}/${current.wickets} (${oversText(current.legalBalls)})`}>
           <table className="w-full text-sm">
             <thead className="text-left text-muted"><tr><th>Batter</th><th className="text-right">R</th><th className="text-right">B</th><th className="text-right">4s</th><th className="text-right">6s</th><th className="text-right">SR</th></tr></thead>
@@ -137,6 +140,7 @@ export default function LiveScoreboardPage() {
           ) : <p className="text-sm text-muted">No AI commentary for this match (it appears on wickets, boundaries and over ends when Gemini is enabled).</p>}
         </Card>
       </div>
+    </div>
     </div>
   )
 }

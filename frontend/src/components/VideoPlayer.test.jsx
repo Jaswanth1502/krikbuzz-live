@@ -26,14 +26,15 @@ describe('VideoPlayer', () => {
     expect(screen.queryByRole('button', { name: 'Add live video' })).not.toBeInTheDocument()
   })
 
-  it('embeds an attached YouTube stream with its attribution and the LIVE badge', async () => {
+  it('embeds an attached YouTube stream with its attribution below, never on top', async () => {
     matchApi.video.mockResolvedValue(yt)
     render(<VideoPlayer match={match} />)
     const frame = await screen.findByTitle('Emeralds vs Chargers live video')
     expect(frame.tagName).toBe('IFRAME')
     expect(frame).toHaveAttribute('src', yt.stream.embedUrl)
     expect(screen.getByText('Club XI channel')).toBeInTheDocument()
-    expect(screen.getByText('● LIVE')).toBeInTheDocument()
+    // YouTube forbids anything on top of its player, so the frame is alone in its box
+    expect(frame.parentElement.children).toHaveLength(1)
   })
 
   it('lets an admin attach a stream only after confirming the rights', async () => {

@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom'
 import { ArrowRight } from 'lucide-react'
+import FreeStreams from '../components/FreeStreams.jsx'
 import MatchCard from '../components/MatchCard.jsx'
 import { AsyncBlock, Card } from '../components/ui.jsx'
 import useAsync from '../hooks/useAsync.js'
@@ -30,6 +31,8 @@ export default function HomePage() {
         </p>
         <Link to="/matches" className="mt-4 inline-flex items-center gap-1 font-semibold text-accent-text">All matches <ArrowRight className="h-4 w-4" /></Link>
       </div>
+
+      <FreeStreams />
 
       <Card title="Live now">
         <AsyncBlock loading={live.loading} error={live.error} onRetry={live.reload} empty={!live.data?.content?.length}

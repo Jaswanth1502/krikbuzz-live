@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Pencil, VideoOff } from 'lucide-react'
+import { ExternalLink, Pencil, Tv, VideoOff } from 'lucide-react'
 import { Button, Field, inputClass } from './ui.jsx'
 import useAsync from '../hooks/useAsync.js'
 import { adminApi, matchApi } from '../services/api.js'
@@ -115,6 +115,27 @@ export default function VideoPlayer({ match }) {
     )
   }
 
+  const official = video.data?.officialLink
+  if (!stream && official) {
+    return (
+      <section className="kb-card relative grid min-h-52 place-items-center overflow-hidden bg-[#10241b] p-4 text-center text-white ring-1 ring-line sm:aspect-video sm:min-h-0">
+        <svg viewBox="0 0 160 90" preserveAspectRatio="xMidYMid slice" className="absolute inset-0 h-full w-full" aria-hidden="true">
+          <ellipse cx="80" cy="45" rx="76" ry="41" fill="#173528" />
+          <ellipse cx="80" cy="45" rx="44" ry="25" fill="none" stroke="#2c5542" strokeWidth=".5" strokeDasharray="2 1.5" />
+        </svg>
+        <div className="relative flex max-w-md flex-col items-center gap-3">
+          <Tv className="hidden h-9 w-9 sm:block" aria-hidden="true" />
+          <p className="hidden text-xl font-bold sm:block">Watch this match on {official.name}</p>
+          <a href={official.url} target="_blank" rel="noopener"
+            className="kb-card inline-flex items-center gap-2 bg-live px-5 py-3 font-bold text-on-live hover:opacity-90">
+            Watch live on {official.name}<ExternalLink className="h-4 w-4" aria-hidden="true" />
+          </a>
+          <p className="text-sm text-white/80">Opens the official stream. {official.name} may ask you to sign in or pay. Keep this page open to chat with other fans.</p>
+        </div>
+      </section>
+    )
+  }
+
   if (!stream) {
     return (
       <section className="kb-card flex flex-wrap items-center gap-3 bg-panel px-4 py-3 text-sm text-muted ring-1 ring-line">
@@ -136,10 +157,10 @@ export default function VideoPlayer({ match }) {
         ) : (
           <HlsVideo src={stream.embedUrl} title={title} />
         )}
-        <div className="pointer-events-none absolute left-3 top-3 flex items-center gap-2">
-          {match.status === 'LIVE' && <span className="-skew-x-12 bg-live px-2 py-0.5 font-display text-sm font-extrabold italic text-on-live">● LIVE</span>}
-          <span className="rounded-sm bg-black/70 px-2 py-0.5 text-xs font-semibold text-white">{stream.attribution}</span>
-        </div>
+      </div>
+      {/* Below the player, never on top of it: YouTube does not allow anything over its embedded player. */}
+      <div className="flex flex-wrap items-center gap-2 text-xs text-muted">
+        <span>Video: <span className="font-semibold text-soft">{stream.attribution}</span></span>
       </div>
       {admin && (
         <button type="button" onClick={() => setEditing(true)} className="flex items-center gap-1 text-xs text-muted hover:text-ink">
