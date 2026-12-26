@@ -2,6 +2,9 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { matchApi, teamApi } from '../services/api.js'
 import { errorMessage } from '../services/apiClient.js'
 import { subscribe } from '../services/liveSocket.js'
+import useVisibleInterval from './useVisibleInterval.js'
+
+const MATCH_REFRESH_MS = 60_000
 
 /**
  * Live view of one match: metadata, full score state, the event log and player names.
@@ -99,6 +102,12 @@ export default function useLiveMatch(matchId) {
   )
 
   const reloadMatch = useCallback(() => matchApi.get(matchId).then(setMatch), [matchId])
+
+  // Refresh match metadata and state silently from our own backend every 60s while visible
+  useVisibleInterval(() => {
+    matchApi.get(matchId).then(setMatch).catch(() => {})
+    loadState().catch(() => {})
+  }, MATCH_REFRESH_MS)
 
   return { match, state, events, players, name, teamName, teamShort, error, loading, reloadMatch }
 }

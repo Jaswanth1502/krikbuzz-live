@@ -46,4 +46,26 @@ describe('useLiveMatch', () => {
     await act(async () => onReconnect())
     await waitFor(() => expect(result.current.events).toHaveLength(9))
   })
+
+  it('refreshes match and state every 60s only while the tab is visible', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    try {
+      const { result } = renderHook(() => useLiveMatch(7))
+      await waitFor(() => expect(result.current.match).not.toBeNull())
+      const getCallsBefore = matchApi.get.mock.calls.length
+      const stateCallsBefore = matchApi.state.mock.calls.length
+
+      Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'hidden' })
+      act(() => { vi.advanceTimersByTime(60_000) })
+      expect(matchApi.get.mock.calls.length).toBe(getCallsBefore)
+      expect(matchApi.state.mock.calls.length).toBe(stateCallsBefore)
+
+      Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'visible' })
+      act(() => { vi.advanceTimersByTime(60_000) })
+      await waitFor(() => expect(matchApi.get.mock.calls.length).toBe(getCallsBefore + 1))
+      await waitFor(() => expect(matchApi.state.mock.calls.length).toBe(stateCallsBefore + 1))
+    } finally {
+      vi.useRealTimers()
+    }
+  })
 })

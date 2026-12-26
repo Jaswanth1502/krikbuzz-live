@@ -1,7 +1,7 @@
 import { Link } from 'react-router-dom'
 import { Calendar, MapPin } from 'lucide-react'
 import { SourcePill, StatusPill } from './MatchBadges.jsx'
-import { countdownText, formatMatchDateTime, formatScoreLines, isResultAwaited, isScoreDelayed, lastUpdatedIso, scoresForTeam } from '../utils/cricket.js'
+import { countdownText, formatMatchDateTime, formatScoreLines, isResultAwaited, isScoreDelayed, isTestAtStumps, lastUpdatedIso, scoresForTeam } from '../utils/cricket.js'
 
 function TeamLine({ match, team }) {
   const score = formatScoreLines(scoresForTeam(match, null, team))
@@ -35,6 +35,7 @@ export default function MatchCard({ match }) {
   const isUpcoming = match.status === 'SCHEDULED'
   const countdown = isUpcoming ? countdownText(match.scheduledStart) : ''
   const resultAwaited = isResultAwaited(match)
+  const stumps = isTestAtStumps(match)
   const delayed = isScoreDelayed(match, null)
   const updatedIso = lastUpdatedIso(match, null)
 
@@ -49,7 +50,7 @@ export default function MatchCard({ match }) {
             {match.format}{match.oversPerInnings ? ` · ${match.oversPerInnings} ov` : ''}
             {match.tournament ? ` · ${match.tournament.name}` : ''}
           </span>
-          <div className="flex shrink-0 gap-1 whitespace-nowrap"><SourcePill source={match.source} /><StatusPill status={match.status} delayed={delayed} resultAwaited={resultAwaited} /></div>
+          <div className="flex shrink-0 gap-1 whitespace-nowrap"><SourcePill source={match.source} /><StatusPill status={match.status} delayed={delayed} resultAwaited={resultAwaited} stumps={stumps} /></div>
         </div>
 
         <div className="mt-3 space-y-2">

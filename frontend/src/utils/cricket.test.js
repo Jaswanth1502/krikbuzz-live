@@ -1,4 +1,4 @@
-import { ballLabel, ballTone, deliveriesFromEvents, isResultAwaited, isScoreDelayed, lastUpdatedIso, oversText, scoresForTeam } from './cricket.js'
+import { ballLabel, ballTone, deliveriesFromEvents, isResultAwaited, isScoreDelayed, isTestAtStumps, lastUpdatedIso, oversText, scoresForTeam } from './cricket.js'
 import { events } from '../test/fixtures.js'
 
 describe('cricket utils', () => {
@@ -106,5 +106,21 @@ describe('cricket utils', () => {
       { lastUpdatedAt: '2026-12-26T17:55:00Z' },
       { snapshot: { capturedAt: '2026-12-26T17:00:00Z' } },
     )).toBe('2026-12-26T17:55:00Z')
+  })
+
+  it('marks LIVE Test outside its daily play window as Stumps and not delayed', () => {
+    const testMatch = {
+      source: 'CRICKETDATA',
+      format: 'TEST',
+      status: 'LIVE',
+      scheduledStart: '2026-12-25T08:00:00Z',
+      lastUpdatedAt: '2026-12-25T16:50:00Z',
+    }
+    // 10:00 UTC is inside [07:30, 17:00] -> NOT stumps
+    expect(isTestAtStumps(testMatch, Date.parse('2026-12-26T10:00:00Z'))).toBe(false)
+    // 02:00 UTC is overnight -> Stumps, and NOT Score delayed
+    const overnight = Date.parse('2026-12-26T02:00:00Z')
+    expect(isTestAtStumps(testMatch, overnight)).toBe(true)
+    expect(isScoreDelayed(testMatch, null, overnight)).toBe(false)
   })
 })

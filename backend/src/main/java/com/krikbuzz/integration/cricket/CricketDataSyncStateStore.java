@@ -10,23 +10,32 @@ import org.springframework.stereotype.Component;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneOffset;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
 
 /**
- * Persists CricketData sync timestamps and followed series in Redis (with TTL) so restarting the backend
- * does not repeat daily discovery/import requests. Falls back to in-memory state if Redis is unavailable.
+ * Persists CricketData sync timestamps, failure backoffs, pending partial retries and followed series in Redis
+ * so restarting the backend does not repeat daily discovery/import requests. Followed series are kept for 7 days.
+ * Falls back to in-memory state if Redis is unavailable.
  */
 @Component
 public class CricketDataSyncStateStore {
 
     private static final Logger log = LoggerFactory.getLogger(CricketDataSyncStateStore.class);
+    public static final Duration FOLLOWED_SERIES_TTL = Duration.ofDays(7);
+
     private static final String KEY_LAST_SERIES = "cricketdata:sync:last-series-discovery";
     private static final String KEY_LAST_CURRENT = "cricketdata:sync:last-current-matches";
     private static final String KEY_LAST_CRICSCORE = "cricketdata:sync:last-cricscore";
     private static final String KEY_SERIES_BACKOFF = "cricketdata:sync:series-backoff-until";
     private static final String KEY_CURRENT_BACKOFF = "cricketdata:sync:current-backoff-until";
     private static final String KEY_FOLLOWED_SERIES = "cricketdata:sync:followed-series";
+    private static final String KEY_PENDING_SEARCHES = "cricketdata:sync:pending-searches";
+    private static final String KEY_PENDING_SERIES_INFO = "cricketdata:sync:pending-series-info";
     private static final String KEY_SCORECARD_COUNT_PREFIX = "cricketdata:scorecard:count:";
 
     private final StringRedisTemplate redis;
@@ -39,6 +48,8 @@ public class CricketDataSyncStateStore {
     private final AtomicReference<Instant> memSeriesBackoff = new AtomicReference<>();
     private final AtomicReference<Instant> memCurrentBackoff = new AtomicReference<>();
     private final AtomicReference<List<SeriesSelector.SeriesSummary>> memFollowed = new AtomicReference<>(List.of());
+    private final AtomicReference<Set<String>> memPendingSearches = new AtomicReference<>(Set.of());
+    private final AtomicReference<Set<String>> memPendingSeriesInfo = new AtomicReference<>(Set.of());
     private final java.util.concurrent.ConcurrentHashMap<String, Integer> memScorecardCounts = new java.util.concurrent.ConcurrentHashMap<>();
 
     public CricketDataSyncStateStore(StringRedisTemplate redis, ObjectMapper mapper, Clock clock) {
@@ -47,9 +58,16 @@ public class CricketDataSyncStateStore {
         this.clock = clock;
     }
 
+    /** True once per UTC day (right after 00:00 UTC) or when pending failed calls are ready to retry. */
     public boolean isSeriesDiscoveryDue(Duration interval) {
         if (isBackedOff(KEY_SERIES_BACKOFF, memSeriesBackoff.get())) return false;
-        return isDue(KEY_LAST_SERIES, memLastSeries.get(), interval);
+        if (!pendingSearches().isEmpty() || !pendingSeriesInfo().isEmpty()) return true;
+        Instant last = readInstant(KEY_LAST_SERIES);
+        if (last == null) last = memLastSeries.get();
+        if (last == null) return true;
+        LocalDate lastDay = last.atOffset(ZoneOffset.UTC).toLocalDate();
+        LocalDate today = LocalDate.now(clock.withZone(ZoneOffset.UTC));
+        return !lastDay.equals(today);
     }
 
     public boolean isCurrentMatchesDue(Duration interval) {
@@ -75,7 +93,7 @@ public class CricketDataSyncStateStore {
     /** Limits manual scorecard refreshes per UTC day across restarts. */
     public boolean tryReserveScorecardCall(int maxPerDay) {
         if (maxPerDay <= 0) return false;
-        String day = java.time.LocalDate.now(clock.withZone(java.time.ZoneOffset.UTC)).toString();
+        String day = LocalDate.now(clock.withZone(ZoneOffset.UTC)).toString();
         String key = KEY_SCORECARD_COUNT_PREFIX + day;
         try {
             Long next = redis.opsForValue().increment(key);
@@ -101,18 +119,20 @@ public class CricketDataSyncStateStore {
         Instant now = clock.instant();
         memLastSeries.set(now);
         memSeriesBackoff.set(null);
+        memPendingSearches.set(Set.of());
+        memPendingSeriesInfo.set(Set.of());
         memFollowed.set(List.copyOf(followed));
-        Duration safeTtl = ttl.compareTo(Duration.ofHours(1)) < 0 ? Duration.ofHours(1) : ttl;
+        Duration lastTtl = ttl.compareTo(Duration.ofHours(25)) < 0 ? Duration.ofHours(25) : ttl;
         try {
-            redis.delete(KEY_SERIES_BACKOFF);
-            redis.opsForValue().set(KEY_LAST_SERIES, now.toString(), safeTtl);
-            redis.opsForValue().set(KEY_FOLLOWED_SERIES, mapper.writeValueAsString(followed), safeTtl);
+            redis.delete(List.of(KEY_SERIES_BACKOFF, KEY_PENDING_SEARCHES, KEY_PENDING_SERIES_INFO));
+            redis.opsForValue().set(KEY_LAST_SERIES, now.toString(), lastTtl);
+            redis.opsForValue().set(KEY_FOLLOWED_SERIES, mapper.writeValueAsString(followed), FOLLOWED_SERIES_TTL);
         } catch (Exception e) {
             log.warn("Redis unavailable while saving series discovery state: {}", e.getMessage());
         }
     }
 
-    /** Records a discovery failure while keeping the previously followed series intact. */
+    /** Records a discovery failure or partial failure while keeping previously followed series for 7 days. */
     public void markSeriesDiscoveryFailed(Duration backoff) {
         Instant until = clock.instant().plus(backoff);
         memSeriesBackoff.set(until);
@@ -122,6 +142,46 @@ public class CricketDataSyncStateStore {
         } catch (Exception e) {
             log.warn("Redis unavailable while saving series discovery backoff: {}", e.getMessage());
         }
+    }
+
+    /** Saves retained followed series and the exact failed calls to retry after {@code backoff}. */
+    public void savePartialSeriesDiscovery(List<SeriesSelector.SeriesSummary> retainedFollowed,
+                                           Set<String> failedSearches,
+                                           Set<String> failedSeriesInfo,
+                                           Duration backoff) {
+        Instant now = clock.instant();
+        memLastSeries.set(now);
+        memFollowed.set(List.copyOf(retainedFollowed));
+        memPendingSearches.set(Set.copyOf(failedSearches));
+        memPendingSeriesInfo.set(Set.copyOf(failedSeriesInfo));
+        Instant until = now.plus(backoff);
+        memSeriesBackoff.set(until);
+        Duration safeTtl = backoff.compareTo(Duration.ofMinutes(1)) < 0 ? Duration.ofMinutes(1) : backoff;
+        try {
+            redis.opsForValue().set(KEY_LAST_SERIES, now.toString(), Duration.ofHours(25));
+            redis.opsForValue().set(KEY_FOLLOWED_SERIES, mapper.writeValueAsString(retainedFollowed), FOLLOWED_SERIES_TTL);
+            redis.opsForValue().set(KEY_PENDING_SEARCHES, mapper.writeValueAsString(failedSearches), FOLLOWED_SERIES_TTL);
+            redis.opsForValue().set(KEY_PENDING_SERIES_INFO, mapper.writeValueAsString(failedSeriesInfo), FOLLOWED_SERIES_TTL);
+            redis.opsForValue().set(KEY_SERIES_BACKOFF, until.toString(), safeTtl);
+        } catch (Exception e) {
+            log.warn("Redis unavailable while saving partial series discovery state: {}", e.getMessage());
+        }
+    }
+
+    public Set<String> pendingSearches() {
+        return readStringSet(KEY_PENDING_SEARCHES, memPendingSearches.get());
+    }
+
+    public Set<String> pendingSeriesInfo() {
+        return readStringSet(KEY_PENDING_SERIES_INFO, memPendingSeriesInfo.get());
+    }
+
+    /** Directly sets the last series discovery timestamp (used by tests simulating prior-day discovery). */
+    public void setLastSeriesDiscoveryAt(Instant when) {
+        memLastSeries.set(when);
+        try {
+            redis.opsForValue().set(KEY_LAST_SERIES, when.toString(), Duration.ofHours(48));
+        } catch (Exception ignored) { }
     }
 
     public void markCurrentMatchesDone(Duration ttl) {
@@ -168,11 +228,14 @@ public class CricketDataSyncStateStore {
         memSeriesBackoff.set(null);
         memCurrentBackoff.set(null);
         memFollowed.set(List.of());
+        memPendingSearches.set(Set.of());
+        memPendingSeriesInfo.set(Set.of());
         memScorecardCounts.clear();
         try {
-            String day = java.time.LocalDate.now(clock.withZone(java.time.ZoneOffset.UTC)).toString();
+            String day = LocalDate.now(clock.withZone(ZoneOffset.UTC)).toString();
             redis.delete(List.of(KEY_LAST_SERIES, KEY_LAST_CURRENT, KEY_LAST_CRICSCORE,
                     KEY_SERIES_BACKOFF, KEY_CURRENT_BACKOFF, KEY_FOLLOWED_SERIES,
+                    KEY_PENDING_SEARCHES, KEY_PENDING_SERIES_INFO,
                     KEY_SCORECARD_COUNT_PREFIX + day));
         } catch (Exception ignored) { }
     }
@@ -198,5 +261,17 @@ public class CricketDataSyncStateStore {
             log.debug("Redis read skipped for {}: {}", key, e.getMessage());
             return null;
         }
+    }
+
+    private Set<String> readStringSet(String key, Set<String> memFallback) {
+        try {
+            String raw = redis.opsForValue().get(key);
+            if (raw != null && !raw.isBlank()) {
+                return new LinkedHashSet<>(mapper.readValue(raw, new TypeReference<List<String>>() { }));
+            }
+        } catch (Exception e) {
+            log.debug("Redis read skipped for {}: {}", key, e.getMessage());
+        }
+        return memFallback;
     }
 }

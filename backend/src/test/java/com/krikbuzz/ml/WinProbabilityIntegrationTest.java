@@ -93,7 +93,7 @@ class WinProbabilityIntegrationTest {
             assertThat(first.get("homeWinProbability").asDouble() + first.get("awayWinProbability").asDouble())
                     .isEqualTo(1.0);
         }
-        awaitRows(id, 8);
+        awaitRowsStable(id, 8);
         var rows = predictions.findByMatchIdOrderByEventSequenceAsc(id);
         assertThat(rows).extracting(r -> r.getEventSequence()).isSorted().doesNotHaveDuplicates();
 
@@ -121,8 +121,21 @@ class WinProbabilityIntegrationTest {
         mvc.perform(get("/api/v1/matches/999999/win-probability")).andExpect(status().isNotFound());
     }
 
-    private void awaitRows(long id, int n) throws InterruptedException {
-        for (int i = 0; i < 50 && predictions.findByMatchIdOrderByEventSequenceAsc(id).size() < n; i++) Thread.sleep(100);
-        assertThat(predictions.findByMatchIdOrderByEventSequenceAsc(id).size()).isGreaterThanOrEqualTo(n);
+    /** Waits until at least {@code minRows} are saved AND the row count stops changing for 3 consecutive polls. */
+    private void awaitRowsStable(long id, int minRows) throws InterruptedException {
+        int lastSize = -1;
+        int stablePolls = 0;
+        for (int i = 0; i < 80; i++) {
+            int size = predictions.findByMatchIdOrderByEventSequenceAsc(id).size();
+            if (size >= minRows && size == lastSize) {
+                stablePolls++;
+                if (stablePolls >= 3) return;
+            } else {
+                stablePolls = 0;
+            }
+            lastSize = size;
+            Thread.sleep(100);
+        }
+        assertThat(predictions.findByMatchIdOrderByEventSequenceAsc(id).size()).isGreaterThanOrEqualTo(minRows);
     }
 }
