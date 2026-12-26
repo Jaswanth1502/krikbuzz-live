@@ -62,6 +62,11 @@ public class MlClient {
     }
 
     public WinProbability winProbability(int innings, int runs, int wickets, int legalBalls, Integer target) {
+        return winProbability(innings, runs, wickets, legalBalls, target, false);
+    }
+
+    public WinProbability winProbability(int innings, int runs, int wickets, int legalBalls, Integer target,
+                                         boolean women) {
         if (http == null) throw new MlUnavailableException("ML service is not configured (ML_SERVICE_URL)");
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("innings", innings);
@@ -69,6 +74,7 @@ public class MlClient {
         body.put("wickets", wickets);
         body.put("legalBalls", legalBalls);
         if (target != null) body.put("target", target);
+        if (women) body.put("gender", "female");
         try {
             JsonNode r = http.post().uri("/v1/win-probability").contentType(MediaType.APPLICATION_JSON).body(body)
                     .retrieve().body(JsonNode.class);

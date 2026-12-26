@@ -6,5 +6,7 @@ public interface WinPredictionRepository extends JpaRepository<WinPrediction, Lo
 
     java.util.List<WinPrediction> findByMatchIdOrderByEventSequenceAsc(long matchId);
 
+    boolean existsByMatchId(long matchId);
+
     boolean existsByMatchIdAndEventSequenceAndModelVersion(long matchId, long eventSequence, String modelVersion);
 }

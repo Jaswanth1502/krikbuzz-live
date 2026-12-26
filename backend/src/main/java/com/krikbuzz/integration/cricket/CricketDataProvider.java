@@ -111,12 +111,9 @@ public class CricketDataProvider implements CricketProvider {
         return CricScoreParser.parseAll(data);
     }
 
-    /** {@code GET /match_scorecard?id=} (raw data node). Reserves real hit cost ({@code props.scorecardCost()}). */
-    public Optional<JsonNode> scorecardData(String externalId, RequestPriority priority) {
-        JsonNode data = client.get("match_scorecard", Map.of("id", externalId),
-                budget(priority), Math.max(1, props.scorecardCost())).data();
-        if (data == null || data.isMissingNode() || data.isNull() || data.isEmpty()) return Optional.empty();
-        return Optional.of(data);
+    /** {@code GET /match_scorecard?id=}, reserving {@code cost} hits. The envelope carries the hits really charged. */
+    public CricketDataClient.Envelope scorecard(String externalId, RequestPriority priority, int cost) {
+        return client.get("match_scorecard", Map.of("id", externalId), budget(priority), cost);
     }
 
     public void clearCache() {

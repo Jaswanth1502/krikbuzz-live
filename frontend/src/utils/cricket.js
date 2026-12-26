@@ -231,17 +231,57 @@ export function countdownText(iso) {
 
 export const SCORE_DELAY_MS = 20 * 60 * 1000
 
-/** Returns the last snapshot update timestamp (ISO string or null) for a match. */
-export function lastUpdatedIso(match, state) {
-  return state?.snapshot?.capturedAt || match?.lastUpdatedAt || null
+const MAX_LIVE_MS = {
+  T20: 6 * 60 * 60 * 1000,
+  ODI: 11 * 60 * 60 * 1000,
+  TEST: 6 * 24 * 60 * 60 * 1000,
 }
 
-/** True when a real CricketData LIVE match's score is missing or older than 20 minutes. */
+/** True when a CricketData LIVE match has exceeded its expected maximum duration. */
+export function isResultAwaited(match, nowMs = Date.now()) {
+  if (match?.source !== 'CRICKETDATA') return false
+  if (match?.status !== 'LIVE' && match?.status !== 'PAUSED' && match?.status !== 'INNINGS_BREAK') return false
+  if (!match?.scheduledStart) return false
+  const start = new Date(match.scheduledStart).getTime()
+  if (Number.isNaN(start)) return false
+  const maxMs = MAX_LIVE_MS[match.format] ?? MAX_LIVE_MS.T20
+  return nowMs - start > maxMs
+}
+
+/** True when a CricketData LIVE Test is outside its daily play window ([start-30m, start+9h] UTC). */
+export function isTestAtStumps(match, nowMs = Date.now()) {
+  if (match?.source !== 'CRICKETDATA' || match?.format !== 'TEST') return false
+  if (match?.status !== 'LIVE' && match?.status !== 'PAUSED' && match?.status !== 'INNINGS_BREAK') return false
+  if (!match?.scheduledStart || isResultAwaited(match, nowMs)) return false
+  const start = new Date(match.scheduledStart)
+  const now = new Date(nowMs)
+  if (Number.isNaN(start.getTime()) || Number.isNaN(now.getTime())) return false
+  const startSec = start.getUTCHours() * 3600 + start.getUTCMinutes() * 60 + start.getUTCSeconds()
+  const nowSec = now.getUTCHours() * 3600 + now.getUTCMinutes() * 60 + now.getUTCSeconds()
+  const diffSec = ((nowSec - startSec) % 86400 + 86400) % 86400
+  const inPlay = diffSec <= 9 * 3600 || diffSec >= 86400 - 30 * 60
+  return !inPlay
+}
+
+/** Returns the last checked/updated timestamp (ISO string or null) for a match. */
+export function lastUpdatedIso(match, state) {
+  const candidates = [state?.lastCheckedAt, state?.snapshot?.capturedAt, match?.lastUpdatedAt]
+    .filter(Boolean)
+    .map((iso) => ({ iso, t: new Date(iso).getTime() }))
+    .filter((x) => !Number.isNaN(x.t))
+  if (!candidates.length) return null
+  candidates.sort((a, b) => b.t - a.t)
+  return candidates[0].iso
+}
+
+/** True when a real CricketData LIVE match's score check is missing or older than the backend threshold (min 20m). */
 export function isScoreDelayed(match, state, nowMs = Date.now()) {
   if (match?.source !== 'CRICKETDATA' || match?.status !== 'LIVE') return false
+  if (isResultAwaited(match, nowMs) || isTestAtStumps(match, nowMs)) return false
   const iso = lastUpdatedIso(match, state)
   if (!iso) return true
   const t = new Date(iso).getTime()
   if (Number.isNaN(t)) return true
-  return nowMs - t > SCORE_DELAY_MS
+  const thresholdMs = match?.scoreDelayThresholdMs > SCORE_DELAY_MS ? match.scoreDelayThresholdMs : SCORE_DELAY_MS
+  return nowMs - t > thresholdMs
 }

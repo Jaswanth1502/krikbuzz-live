@@ -2,7 +2,11 @@ package com.krikbuzz.ml;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.krikbuzz.integration.cricket.ProviderMatch;
+import com.krikbuzz.integration.cricket.ProviderMatchImporter;
 import com.krikbuzz.match.MatchFormat;
+import com.krikbuzz.match.MatchRepository;
+import com.krikbuzz.match.MatchSource;
 import com.krikbuzz.prediction.WinPredictionRepository;
 import com.krikbuzz.simulator.SimulatorDtos.CreateSimulationRequest;
 import com.krikbuzz.simulator.SimulatorService;
@@ -77,6 +81,8 @@ class WinProbabilityIntegrationTest {
     @Autowired ObjectMapper json;
     @Autowired SimulatorService simulator;
     @Autowired WinPredictionRepository predictions;
+    @Autowired ProviderMatchImporter importer;
+    @Autowired MatchRepository matches;
 
     @Test
     void twentyOverDeliveriesGetStoredAndBroadcastWinProbability() throws Exception {
@@ -93,7 +99,7 @@ class WinProbabilityIntegrationTest {
             assertThat(first.get("homeWinProbability").asDouble() + first.get("awayWinProbability").asDouble())
                     .isEqualTo(1.0);
         }
-        awaitRows(id, 8);
+        awaitRowsStable(id, 8);
         var rows = predictions.findByMatchIdOrderByEventSequenceAsc(id);
         assertThat(rows).extracting(r -> r.getEventSequence()).isSorted().doesNotHaveDuplicates();
 
@@ -105,6 +111,38 @@ class WinProbabilityIntegrationTest {
         assertThat(req.get("innings").asInt()).isEqualTo(1);
         assertThat(req.has("target")).isFalse();
         assertThat(req.get("legalBalls").asInt()).isBetween(1, 120);
+    }
+
+    @Test
+    void realMatchScoresAreStoredFromTheFirstBattingSidesView() throws Exception {
+        String ext = "wp-" + System.nanoTime();
+        var sl = new ProviderMatch.InningsScore("Beta Women " + ext + " Inning 1", 100, 4, "15.0");
+        var slDone = new ProviderMatch.InningsScore("Beta Women " + ext + " Inning 1", 150, 6, "20");
+        var ind = new ProviderMatch.InningsScore("Alpha Women " + ext + " Inning 1", 50, 1, "6");
+        importScore(ext, "Live", sl);
+        long id = matches.findBySourceAndExternalId(MatchSource.CRICKETDATA, ext).orElseThrow().getId();
+        importScore(ext, "Live", ind, slDone);
+        awaitRowsStable(id, 2);
+
+        var rows = predictions.findByMatchIdOrderByEventSequenceAsc(id);
+        // away side batting on 100: 0.30 + 0.100 for them, so 0.60 for the home side
+        assertThat(rows.get(0).getHomeWinProb().doubleValue()).isEqualTo(0.6);
+        assertThat(rows.get(1).getHomeWinProb().doubleValue()).isEqualTo(0.35);
+        JsonNode chase = REQUESTS.stream().filter(r -> r.path("target").asInt() == 151).findFirst().orElseThrow();
+        assertThat(chase.get("innings").asInt()).isEqualTo(2);
+        assertThat(chase.get("legalBalls").asInt()).isEqualTo(36);
+        assertThat(chase.get("gender").asText()).isEqualTo("female");
+
+        // a shortened game is outside what the model knows
+        importScore(ext, "Match reduced to 15 overs", new ProviderMatch.InningsScore(ind.inning(), 70, 2, "8"), slDone);
+        Thread.sleep(500);
+        assertThat(predictions.findByMatchIdOrderByEventSequenceAsc(id)).hasSize(2);
+    }
+
+    private void importScore(String ext, String status, ProviderMatch.InningsScore... scores) {
+        importer.importAll(List.of(new ProviderMatch("CRICKETDATA", ext, null, MatchFormat.T20, status, null, null,
+                List.of("Alpha Women " + ext, "Beta Women " + ext), List.of(scores), true, false, null, null, null,
+                null, null, List.of())));
     }
 
     @Test
@@ -121,8 +159,21 @@ class WinProbabilityIntegrationTest {
         mvc.perform(get("/api/v1/matches/999999/win-probability")).andExpect(status().isNotFound());
     }
 
-    private void awaitRows(long id, int n) throws InterruptedException {
-        for (int i = 0; i < 50 && predictions.findByMatchIdOrderByEventSequenceAsc(id).size() < n; i++) Thread.sleep(100);
-        assertThat(predictions.findByMatchIdOrderByEventSequenceAsc(id).size()).isGreaterThanOrEqualTo(n);
+    /** Waits until at least {@code minRows} are saved AND the row count stops changing for 3 consecutive polls. */
+    private void awaitRowsStable(long id, int minRows) throws InterruptedException {
+        int lastSize = -1;
+        int stablePolls = 0;
+        for (int i = 0; i < 80; i++) {
+            int size = predictions.findByMatchIdOrderByEventSequenceAsc(id).size();
+            if (size >= minRows && size == lastSize) {
+                stablePolls++;
+                if (stablePolls >= 3) return;
+            } else {
+                stablePolls = 0;
+            }
+            lastSize = size;
+            Thread.sleep(100);
+        }
+        assertThat(predictions.findByMatchIdOrderByEventSequenceAsc(id).size()).isGreaterThanOrEqualTo(minRows);
     }
 }

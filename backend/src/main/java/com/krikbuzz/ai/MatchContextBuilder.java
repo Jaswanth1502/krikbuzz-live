@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.krikbuzz.delivery.ExtrasType;
 import com.krikbuzz.integration.cricket.CricketDataScorecardController;
+import com.krikbuzz.integration.cricket.ScorecardStore;
 import com.krikbuzz.match.Match;
 import com.krikbuzz.match.MatchEvent;
 import com.krikbuzz.match.MatchEventRepository;
@@ -16,9 +17,7 @@ import com.krikbuzz.player.PlayerRepository;
 import com.krikbuzz.scoring.MatchScoreState;
 import com.krikbuzz.scoring.ScoreSnapshot;
 import com.krikbuzz.scoring.ScoringEvent;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.PageRequest;
-import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -38,29 +37,21 @@ import java.util.stream.Collectors;
 @Component
 public class MatchContextBuilder {
 
-    private static final String SCORECARD_CACHE_PREFIX = "cricketdata:scorecard:";
-
     private final MatchService matches;
     private final MatchEventStore store;
     private final MatchEventRepository events;
     private final PlayerRepository players;
     private final ObjectMapper mapper;
-    private final StringRedisTemplate redis;
+    private final ScorecardStore scorecards;
 
     public MatchContextBuilder(MatchService matches, MatchEventStore store, MatchEventRepository events,
-                               PlayerRepository players, ObjectMapper mapper) {
-        this(matches, store, events, players, mapper, null);
-    }
-
-    @Autowired
-    public MatchContextBuilder(MatchService matches, MatchEventStore store, MatchEventRepository events,
-                               PlayerRepository players, ObjectMapper mapper, StringRedisTemplate redis) {
+                               PlayerRepository players, ObjectMapper mapper, ScorecardStore scorecards) {
         this.matches = matches;
         this.store = store;
         this.events = events;
         this.players = players;
         this.mapper = mapper;
-        this.redis = redis;
+        this.scorecards = scorecards;
     }
 
     public record Context(long matchId, long sequence, String text) {
@@ -91,7 +82,7 @@ public class MatchContextBuilder {
         if (s == null) return new Context(matchId, seq, sb.append("No score data yet.\n").toString());
         if (s.snapshot != null) appendSnapshot(sb, s.snapshot);
         if (m.getSource() == MatchSource.CRICKETDATA && m.getExternalId() != null) {
-            appendCachedScorecard(sb, m.getExternalId());
+            appendSavedScorecard(sb, m);
         }
         if (s.innings.isEmpty()) {
             if (s.snapshot == null) sb.append("Play has not started.\n");
@@ -154,14 +145,10 @@ public class MatchContextBuilder {
         if (snap.statusText() != null) sb.append("  Provider status: ").append(snap.statusText()).append('\n');
     }
 
-    private void appendCachedScorecard(StringBuilder sb, String externalId) {
-        if (redis == null) return;
+    private void appendSavedScorecard(StringBuilder sb, Match match) {
         try {
-            String raw = redis.opsForValue().get(SCORECARD_CACHE_PREFIX + externalId);
-            if (raw == null || raw.isBlank()) return;
-            CricketDataScorecardController.ScorecardResponse sc =
-                    mapper.readValue(raw, CricketDataScorecardController.ScorecardResponse.class);
-            if (!sc.available() || sc.innings() == null || sc.innings().isEmpty()) return;
+            CricketDataScorecardController.ScorecardResponse sc = scorecards.find(match).orElse(null);
+            if (sc == null || !sc.available() || sc.innings() == null || sc.innings().isEmpty()) return;
             sb.append("\nFULL OFFICIAL SCORECARD (from CricketData):\n");
             for (var inn : sc.innings()) {
                 sb.append("\nINNINGS: ").append(inn.inning()).append(' ')
@@ -187,7 +174,7 @@ public class MatchContextBuilder {
                 }
             }
         } catch (Exception ignored) {
-            // Do not fail AI context generation if Redis cache is unavailable
+            // Do not fail AI context generation if the saved scorecard cannot be read
         }
     }
 

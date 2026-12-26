@@ -44,7 +44,7 @@ Reads are public. Writes need an ADMIN token. Lists are paged: `?page=0&size=20&
 | GET | `/api/v1/matches?status=LIVE&status=PAUSED&format=T20&category=LEAGUES&source=SIMULATED&q=India&liveFirst=true` | `MatchResponse` page (supports multi-`status`, multi-`format`, multi-`category`, `source`, `q` search on team/venue/tournament, and `liveFirst=true` ordering: LIVE/PAUSED/INNINGS_BREAK → SCHEDULED soonest-first → COMPLETED/ABANDONED newest-first, `id` tie-breaker) |
 | GET | `/api/v1/matches/by-category?perCategory=6` | Returns all five categories in order (`INTERNATIONAL`, `LEAGUES`, `DOMESTIC`, `WOMEN`, `OTHER`), each `{category, total, matches[]}` using the same `status`, `source`, `format`, `q` filters. `perCategory` is clamped to `0..12` (`0` returns totals only) |
 | GET | `/api/v1/matches/{id}` | `MatchResponse` |
-| GET | `/api/v1/matches/{id}/scorecard` | Full batting & bowling scorecard from CricketData `match_scorecard` (Redis-cached: 24h completed, 2m live). Returns `{available, source, statusText, tossWinner, tossChoice, matchWinner, updatedAt, note, innings[]}` |
+| GET | `/api/v1/matches/{id}/scorecard` | Saved batting & bowling scorecard of a real match; reading never calls CricketData. Returns `{available, source, statusText, tossWinner, tossChoice, matchWinner, updatedAt, note, finalCard, innings[]}`; `finalCard` is false for a card taken during play |
 | POST | `/api/v1/matches` | creates a SIMULATED match: `{homeTeamId, awayTeamId, format, oversPerInnings?, venue?, scheduledStart?, tournamentId?}` |
 | PUT / DELETE | `/api/v1/matches/{id}` | SIMULATED + SCHEDULED only, else 409 |
 
@@ -74,15 +74,18 @@ Delivery payload: `{kind:"DELIVERY", bowlerId, strikerId, nonStrikerId, batRuns,
 |---|---|---|
 | GET | `/api/v1/players/{id}/stats` | `{playerId, matches, batting{innings, runs, balls, outs, fours, sixes, highest, average, strikeRate}, bowling{innings, balls, runs, wickets, economy, average, best}, recentBatting[], recentBowling[], dataNote}` from stored deliveries |
 | GET | `/api/v1/players/{id}/projection?battingPosition=4` | `{available, note, batting{metric, expected, testMae, modelVersion}, bowling{…}}`; `available:false` when the ML service is off |
-| GET | `/api/v1/matches/{id}/video` | `{available, provider:"licensed-link", message, stream}`; `stream` is `{kind: YOUTUBE\|HLS, embedUrl, attribution}` or null. Public |
+| GET | `/api/v1/matches/{id}/video` | `{available, provider:"licensed-link", message, stream, officialLink}`; `stream` is `{kind: YOUTUBE\|HLS, embedUrl, attribution}` or null; `officialLink` is `{name, url}` of the official broadcaster for the match's series, or null. Public |
+| GET | `/api/v1/matches/streams` | `[{match, attribution, thumbnailUrl}]`: up to 12 matches in play that have a stream attached. Public |
 | PUT | `/api/v1/admin/matches/{id}/video` | ADMIN. Body `{url, attribution, rightsConfirmed:true}`. `url` is a YouTube watch / live / youtu.be / embed link (stored as a `youtube-nocookie.com` embed) or an https `.m3u8` playlist. 400 if the link is not one of those or `rightsConfirmed` is not true. Records who confirmed the rights and when |
 | DELETE | `/api/v1/admin/matches/{id}/video` | ADMIN. Removes the stream; 204 |
+| PUT | `/api/v1/admin/matches/{id}/watch-link` | ADMIN. Body `{url}`. Saves the official broadcaster page for the match's whole series. Only https links to JioHotstar, FanCode, Sony LIV or Prime Video; 400 otherwise or if the match has no series |
+| DELETE | `/api/v1/admin/matches/{id}/watch-link` | ADMIN. Removes it for the series; 204 |
 
 ## Predictions and leaderboard
 
 | Method | Path | Auth | Notes |
 |---|---|---|---|
-| PUT | `/api/v1/matches/{id}/predictions/{type}` | user | `{value}`; type ∈ MATCH_WINNER (team id), TOP_SCORER / TOP_WICKET_TAKER (player id, simulated only), FIRST_INNINGS_SCORE (runs, simulated only). 409 once locked |
+| PUT | `/api/v1/matches/{id}/predictions/{type}` | user | `{value}`; type ∈ MATCH_WINNER (team id), TOP_SCORER / TOP_WICKET_TAKER (player id, simulated only), FIRST_INNINGS_SCORE (runs; simulated and real limited-overs matches). 409 once locked |
 | GET | `/api/v1/matches/{id}/predictions/me` | user | your predictions for the match |
 | GET | `/api/v1/matches/{id}/predictions/summary` | public | `{matchId, open, matchWinner: [{value, votes}]}` |
 | GET | `/api/v1/users/me/predictions` | user | paged history |
@@ -177,6 +180,6 @@ Backend: `GET /api/v1/matches/{id}/win-probability` (public) → `{available, no
 
 ## External: CricketData
 
-Base `https://api.cricapi.com/v1`, key as `apikey` query parameter. Used: `GET /series?search=&offset=`, `GET /series_info?id=`, `GET /cricScore`, `GET /currentMatches?offset=0`, `GET /match_info?id=`, `GET /match_scorecard?id=` (Redis-cached).
+Base `https://api.cricapi.com/v1`, key as `apikey` query parameter. Used: `GET /series?search=&offset=`, `GET /series_info?id=`, `GET /cricScore`, `GET /currentMatches?offset=0`, `GET /match_info?id=`, `GET /match_scorecard?id=` (saved in `provider_scorecards`).
 Envelope `{status, reason?, data, info{hitsToday, hitsLimit, …}}`. Free plan: 100 hits/day.
 Sources and confidence: docs/STAGE0_REPORT.md §5.

@@ -88,7 +88,17 @@ jobs:
           curl -fsS http://localhost:8081/api/v1/info
           curl -fsS http://localhost:8000/health
           curl -fsS -o /dev/null http://localhost:8081/matches/1
+      - name: Single-container image for free hosting (render.yaml), at the free plan's memory
+        run: |
+          docker build -t krikbuzz-render -f deploy/render/Dockerfile .
+          docker run -d --name render --network "$(docker inspect -f '{{range $k, $v := .NetworkSettings.Networks}}{{$k}}{{end}}' "$(docker compose ps -q postgres)")" \
+            --memory 512m --memory-swap 512m -p 10000:10000 -e JWT_SECRET -e DB_SSLMODE=disable \
+            -e DATABASE_URL="postgresql://krikbuzz:$POSTGRES_PASSWORD@postgres/krikbuzz?sslmode=require" \
+            -e REDIS_URL=redis://redis:6379 krikbuzz-render
+          for i in $(seq 60); do curl -fsS -o /dev/null http://localhost:10000/actuator/health && break; sleep 3; done
+          curl -fsS http://localhost:10000/api/v1/info
+          curl -fsS -o /dev/null http://localhost:10000/matches/1
       - if: failure()
-        run: docker compose logs --no-color
+        run: docker compose logs --no-color; docker logs render || true
       - if: always()
-        run: docker compose down -v
+        run: docker rm -f render || true; docker compose down -v

@@ -68,6 +68,12 @@ public class MatchVideoStream {
     public Long getMatchId() { return matchId; }
     public Kind getKind() { return kind; }
     public String getSourceUrl() { return sourceUrl; }
+    /** YouTube's own preview picture; HLS streams have none. */
+    public String thumbnailUrl() {
+        return kind == Kind.YOUTUBE
+                ? "https://i.ytimg.com/vi/" + embedUrl.substring(embedUrl.lastIndexOf('/') + 1) + "/hqdefault.jpg" : null;
+    }
+
     public String getEmbedUrl() { return embedUrl; }
     public String getAttribution() { return attribution; }
     public Long getRightsConfirmedBy() { return rightsConfirmedBy; }

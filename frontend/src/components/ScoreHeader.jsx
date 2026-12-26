@@ -1,7 +1,7 @@
 import { Calendar, MapPin } from 'lucide-react'
 import BallChip from './BallChip.jsx'
 import { SourcePill, StatusPill } from './MatchBadges.jsx'
-import { countdownText, formatGmtTime, formatMatchDateTime, formatScoreLines, isScoreDelayed, lastUpdatedIso, runRate, scoresForTeam } from '../utils/cricket.js'
+import { countdownText, formatGmtTime, formatMatchDateTime, formatScoreLines, isResultAwaited, isScoreDelayed, isTestAtStumps, lastUpdatedIso, runRate, scoresForTeam } from '../utils/cricket.js'
 
 /** The premium scoreboard strip shown on every match page. */
 export default function ScoreHeader({ live }) {
@@ -15,6 +15,8 @@ export default function ScoreHeader({ live }) {
   const resultText = match.resultText || state?.result?.text || snapshot?.statusText || match.statusText
   const isUpcoming = match.status === 'SCHEDULED'
   const countdown = isUpcoming ? countdownText(match.scheduledStart) : ''
+  const resultAwaited = isResultAwaited(match)
+  const stumps = isTestAtStumps(match)
   const delayed = isScoreDelayed(match, state)
   const updatedIso = lastUpdatedIso(match, state)
 
@@ -52,7 +54,7 @@ export default function ScoreHeader({ live }) {
   return (
     <div className="kb-card bg-panel p-4 ring-1 ring-line md:p-5">
       <div className="mb-3 flex flex-wrap items-center gap-2 text-xs text-muted">
-        <StatusPill status={match.status} delayed={delayed} />
+        <StatusPill status={match.status} delayed={delayed} resultAwaited={resultAwaited} stumps={stumps} />
         <SourcePill source={match.source} />
         <span>{match.format}{match.oversPerInnings ? ` · ${match.oversPerInnings} overs` : ''}</span>
         {match.tournament && <span className="font-medium text-soft">· {match.tournament.name}</span>}

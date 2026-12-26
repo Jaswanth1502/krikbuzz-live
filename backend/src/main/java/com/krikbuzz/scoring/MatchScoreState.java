@@ -2,6 +2,7 @@ package com.krikbuzz.scoring;
 
 import com.krikbuzz.delivery.WicketType;
 
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -32,6 +33,8 @@ public class MatchScoreState {
     public Result result;
     /** Only for provider (real) matches that report score lines instead of deliveries. */
     public ScoreSnapshot snapshot;
+    /** Last time a successful provider response included this match (even if score was unchanged). */
+    public Instant lastCheckedAt;
 
     public MatchScoreState() {
     }

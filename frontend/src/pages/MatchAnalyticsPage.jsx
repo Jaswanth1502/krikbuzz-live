@@ -1,15 +1,16 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Bar, BarChart, CartesianGrid, Legend, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
+import { Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, Legend, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { Button, Card, EmptyState, ErrorState, Loading } from '../components/ui.jsx'
 import { useMatch } from '../context/MatchContext.jsx'
 import useWinProbability from '../hooks/useWinProbability.js'
 import { aiApi, matchApi } from '../services/api.js'
 import { errorMessage } from '../services/apiClient.js'
 import { useAuthStore } from '../store/authStore.js'
-import { deliveriesFromEvents, deliveryRuns, oversToBalls, resolveSnapshotLines, snapshotRunRate } from '../utils/cricket.js'
+import { deliveriesFromEvents, deliveryRuns, resolveSnapshotLines, snapshotRunRate } from '../utils/cricket.js'
+import { ballsText, hasProgress, rateRows, snapshotInnings, wormRows as snapshotWormRows } from '../utils/snapshots.js'
 import { useChartColors } from '../utils/chartColors.js'
 
-const tooltipStyle = { background: '#1b211e', border: '1px solid #262e2a', borderRadius: 8, color: '#fff' }
+const tooltipStyle = { background: 'var(--kb-panel)', border: '1px solid var(--kb-line-strong)', borderRadius: 8, color: 'var(--kb-ink)' }
 
 /** Per-over runs and wickets for each innings, computed from stored deliveries. */
 function overTable(balls, inningsTeams) {
@@ -27,8 +28,161 @@ function overTable(balls, inningsTeams) {
   return [...rows.values()].sort((a, b) => a.over - b.over)
 }
 
+const ordinal = (n) => (n === 1 ? '1st' : '2nd')
+
+/** Win-probability line and its biggest swings. `pointInfo(sequence)` gives { innings, over, note } or undefined. */
+function WinProbabilityCard({ win, home, colors, pointInfo, showDots = false }) {
+  const series = (win.data?.series ?? []).map((p) => {
+    const info = pointInfo(p.sequence)
+    return { ...p, pct: Math.round(p.homeWinProbability * 1000) / 10, label: info ? `${ordinal(info.innings)} inns ${info.over}` : `#${p.sequence}` }
+  })
+  return (
+    <Card title={`Win probability: ${home.shortName}`}>
+      {win.data?.available ? (
+        <>
+          <div className="h-64">
+            <ResponsiveContainer>
+              <LineChart data={series} margin={{ top: 8, right: 16, bottom: 4, left: -8 }}>
+                <CartesianGrid stroke={colors.grid} vertical={false} />
+                <XAxis dataKey="label" stroke={colors.axis} tick={{ fontSize: 11 }} minTickGap={40} />
+                <YAxis domain={[0, 100]} stroke={colors.axis} tick={{ fontSize: 12 }} unit="%" />
+                <ReferenceLine y={50} stroke={colors.axis} strokeDasharray="4 4" />
+                <Tooltip contentStyle={tooltipStyle} formatter={(v) => [`${v}%`, `${home.shortName} to win`]} />
+                <Line type="stepAfter" dataKey="pct" stroke={colors.home} strokeWidth={2} dot={showDots ? { r: 3, fill: colors.home } : false} isAnimationActive={false} />
+              </LineChart>
+            </ResponsiveContainer>
+          </div>
+          <p className="mt-2 text-xs text-faint">{win.data.note} · model {win.data.modelVersion}</p>
+          <h3 className="mt-4 text-sm font-semibold text-soft">Turning points</h3>
+          {win.data.turningPoints?.length ? (
+            <ul className="mt-2 space-y-1 text-sm">
+              {win.data.turningPoints.map((t) => {
+                const info = pointInfo(t.sequence)
+                return (
+                  <li key={t.sequence}>
+                    {info ? `Innings ${info.innings}, ${info.over}${info.note ? ` (${info.note})` : ''}` : `Event ${t.sequence}`}:
+                    {' '}{home.shortName} {Math.round(t.before * 100)}% → {Math.round(t.after * 100)}%
+                  </li>
+                )
+              })}
+            </ul>
+          ) : <p className="text-sm text-muted">No swing of 8 points or more yet.</p>}
+          <p className="mt-1 text-xs text-faint">Turning points are the biggest swings in the model's probability; they are not separately evaluated.</p>
+        </>
+      ) : <p className="text-sm text-muted">{win.data?.note ?? win.error ?? 'Loading…'}</p>}
+    </Card>
+  )
+}
+
+function AiInsightsCard({ user, insight, getInsight }) {
+  return (
+    <Card title="AI insights" action={user && <Button variant="ghost" onClick={getInsight} disabled={insight.loading}>{insight.loading ? 'Thinking…' : 'Get insights'}</Button>}>
+      {!user && <p className="text-sm text-muted">Log in to request AI insights.</p>}
+      {insight.error && <ErrorState message={insight.error} />}
+      {insight.data && <p className="whitespace-pre-line text-sm">{insight.data.content}</p>}
+      {user && !insight.data && !insight.error && <p className="text-sm text-muted">Insights use only this match's stored data.</p>}
+    </Card>
+  )
+}
+
+/** Worm and Manhattan drawn from the saved score updates of a real match. */
+function SnapshotCharts({ match, innings, colors }) {
+  const multi = innings.some((i) => i.num > 1)
+  const colorOf = (inn) => (inn.team.id === match.homeTeam.id ? colors.home : colors.away)
+  const nameOf = (inn) => `${inn.team.shortName}${multi ? ` ${ordinal(inn.num)} inns` : ''}`
+  const rates = innings.map((inn) => ({ inn, rows: rateRows(inn) }))
+  const maxOver = Math.max(match.oversPerInnings ?? 0, ...innings.map((i) => Math.ceil(i.points[i.points.length - 1].balls / 6)))
+  const maxRate = Math.max(6, ...rates.flatMap((r) => r.rows.map((x) => Math.ceil(x.rate))))
+  const step = maxOver > 60 ? 20 : maxOver > 20 ? 10 : maxOver > 10 ? 2 : 1
+  const ticks = Array.from({ length: Math.floor(maxOver / step) + 1 }, (_, i) => i * step)
+  const overAxis = { dataKey: 'over', type: 'number', domain: [0, maxOver], ticks, stroke: colors.axis, tick: { fontSize: 12 } }
+  return (
+    <div className="grid gap-4 lg:grid-cols-2">
+      <Card title="Worm: cumulative runs">
+        <div className="h-64">
+          <ResponsiveContainer>
+            <LineChart data={snapshotWormRows(innings)} margin={{ top: 8, right: 16, bottom: 4, left: -8 }}>
+              <CartesianGrid stroke={colors.grid} vertical={false} />
+              <XAxis {...overAxis} label={{ value: 'Over', position: 'insideBottomRight', offset: -2, fill: colors.axis, fontSize: 11 }} />
+              <YAxis stroke={colors.axis} tick={{ fontSize: 12 }} />
+              <Tooltip contentStyle={tooltipStyle} labelFormatter={(v) => `After ${ballsText(Math.round(v * 6))} overs`}
+                formatter={(v, n, item) => [`${v}/${item.payload[`${item.dataKey}_wkts`] ?? 0}`, n]} />
+              <Legend />
+              {innings.map((inn) => (
+                <Line key={inn.key} type="linear" dataKey={inn.key} name={nameOf(inn)} stroke={colorOf(inn)} strokeWidth={2}
+                  strokeDasharray={inn.num > 1 ? '5 4' : undefined} dot={{ r: 3, fill: colorOf(inn), strokeDasharray: '' }} connectNulls isAnimationActive={false} />
+              ))}
+            </LineChart>
+          </ResponsiveContainer>
+        </div>
+        <p className="mt-2 text-xs text-faint">Each dot is a real score update from CricketData.</p>
+      </Card>
+      <Card title="Manhattan: runs per over">
+        <div className="space-y-1">
+          {rates.map(({ inn, rows }) => (
+            <div key={inn.key}>
+              <div className="flex items-center gap-1.5 text-xs font-semibold text-soft">
+                <span className="h-2.5 w-2.5" style={{ background: colorOf(inn) }} aria-hidden="true" /> {nameOf(inn)}
+              </div>
+              <div className={rates.length > 1 ? 'h-28' : 'h-56'}>
+                <ResponsiveContainer>
+                  <AreaChart data={rows} margin={{ top: 6, right: 16, bottom: 0, left: -8 }}>
+                    <CartesianGrid stroke={colors.grid} vertical={false} />
+                    <XAxis {...overAxis} />
+                    <YAxis stroke={colors.axis} tick={{ fontSize: 12 }} domain={[0, maxRate]} tickCount={3} allowDecimals={false} />
+                    <Tooltip contentStyle={tooltipStyle} labelFormatter={(_, items) => items?.[0]?.payload.label ?? ''} formatter={(v) => [`${v} an over`, nameOf(inn)]} />
+                    <Area type="stepBefore" dataKey="rate" stroke="var(--kb-panel)" strokeWidth={2} fill={colorOf(inn)} fillOpacity={1} isAnimationActive={false} />
+                  </AreaChart>
+                </ResponsiveContainer>
+              </div>
+            </div>
+          ))}
+        </div>
+        <p className="mt-2 text-xs text-faint">Average runs per over between one score update and the next.</p>
+      </Card>
+    </div>
+  )
+}
+
+/** Final totals side by side, for matches the app did not follow while they were live. */
+function TotalsCharts({ match, lines, colors }) {
+  const rows = lines.map((l) => ({
+    inning: l.displayLabel.replace(/ Inning 1$/i, ''),
+    runs: l.runs,
+    runRate: Number(snapshotRunRate(l.runs, l.overs)) || 0,
+    color: l.team?.id === match.awayTeam.id ? colors.away : colors.home,
+  }))
+  const chart = (key, name) => (
+    <div className="h-64">
+      <ResponsiveContainer>
+        <BarChart data={rows} margin={{ top: 8, right: 16, bottom: 4, left: -8 }}>
+          <CartesianGrid stroke={colors.grid} vertical={false} />
+          <XAxis dataKey="inning" stroke={colors.axis} tick={{ fontSize: 12 }} />
+          <YAxis stroke={colors.axis} tick={{ fontSize: 12 }} />
+          <Tooltip contentStyle={tooltipStyle} cursor={{ fill: 'var(--kb-raised)' }} />
+          <Bar dataKey={key} name={name} radius={[4, 4, 0, 0]} maxBarSize={72} isAnimationActive={false}>
+            {rows.map((r) => <Cell key={r.inning} fill={r.color} />)}
+          </Bar>
+        </BarChart>
+      </ResponsiveContainer>
+    </div>
+  )
+  return (
+    <div className="grid gap-4 lg:grid-cols-2">
+      <Card title="Innings totals">
+        {chart('runs', 'Runs')}
+        <p className="mt-2 text-xs text-faint">No worm for this match: only one score update was saved.</p>
+      </Card>
+      <Card title="Run rate">
+        {chart('runRate', 'Runs per over')}
+        <p className="mt-2 text-xs text-faint">Average for the whole innings.</p>
+      </Card>
+    </div>
+  )
+}
+
 /** Real-stats analytics derived from CricketData's live match_scorecard (cached in Redis). */
-function ProviderScorecardAnalytics({ match, state, colors, user, insight, getInsight }) {
+function ProviderScorecardAnalytics({ match, state, events, win, colors, user, insight, getInsight }) {
   const [sc, setSc] = useState({ loading: true, data: null })
   const [showTable, setShowTable] = useState(false)
   const [barMode, setBarMode] = useState('batting')
@@ -52,6 +206,14 @@ function ProviderScorecardAnalytics({ match, state, colors, user, insight, getIn
     ? resolveSnapshotLines(match, sc.data.innings ?? []).map((inn) => ({ ...inn, inning: inn.displayLabel }))
     : []
   const snapLines = state?.snapshot?.lines ?? []
+  const progress = useMemo(() => snapshotInnings(match, events), [match, events])
+  const updateBySeq = useMemo(() => {
+    const out = {}
+    progress.forEach((inn) => inn.points.forEach((p) => {
+      out[p.sequence] = { innings: inn.number, over: ballsText(p.balls), note: p.addedWickets ? `${p.addedWickets} wicket${p.addedWickets === 1 ? '' : 's'}` : `${p.addedRuns} runs` }
+    }))
+    return out
+  }, [progress])
 
   if (sc.loading) return <Loading />
 
@@ -63,74 +225,32 @@ function ProviderScorecardAnalytics({ match, state, colors, user, insight, getIn
             ? 'Analytics will appear once the match starts and live scorecard stats come in.'
             : (sc.data?.note || 'No scorecard stats available for this match yet.')}
         </EmptyState>
-        <Card title="AI insights" action={user && <Button variant="ghost" onClick={getInsight} disabled={insight.loading}>{insight.loading ? 'Thinking…' : 'Get insights'}</Button>}>
-          {!user && <p className="text-sm text-muted">Log in to request Gemini AI insights.</p>}
-          {insight.error && <ErrorState message={insight.error} />}
-          {insight.data && <p className="whitespace-pre-line text-sm">{insight.data.content}</p>}
-          {user && !insight.data && !insight.error && <p className="text-sm text-muted">Insights use only this match's stored data.</p>}
-        </Card>
+        <AiInsightsCard user={user} insight={insight} getInsight={getInsight} />
       </div>
     )
   }
 
-  // Fallback to snapshot lines only if detailed scorecard unavailable — keep the exact same 4-card layout
+  const live = hasProgress(progress)
+  const winCard = match.oversPerInnings === 20
+    ? <WinProbabilityCard win={win} home={match.homeTeam} colors={colors} pointInfo={(seq) => updateBySeq[seq]} showDots />
+    : null
+
   if (!innings.length) {
-    const cleanLines = resolveSnapshotLines(match, snapLines)
-    const snapChart = cleanLines.map((l) => ({
-      inning: l.displayLabel.replace(/ Inning \d+$/i, ''),
-      runs: l.runs,
-      runRate: oversToBalls(l.overs) > 0 ? Number(((l.runs * 6) / oversToBalls(l.overs)).toFixed(2)) : 0,
-    }))
     return (
       <div className="space-y-4">
-        <div className="grid gap-4 lg:grid-cols-2">
-          <Card title="Worm: cumulative runs">
-            <div className="h-64">
-              <ResponsiveContainer>
-                <BarChart data={snapChart} margin={{ top: 8, right: 16, bottom: 4, left: -8 }}>
-                  <CartesianGrid stroke={colors.grid} vertical={false} />
-                  <XAxis dataKey="inning" stroke={colors.axis} tick={{ fontSize: 12 }} />
-                  <YAxis stroke={colors.axis} tick={{ fontSize: 12 }} />
-                  <Tooltip contentStyle={tooltipStyle} />
-                  <Bar dataKey="runs" name="Total runs" fill={colors.home} radius={[4, 4, 0, 0]} isAnimationActive={false} />
-                </BarChart>
-              </ResponsiveContainer>
-            </div>
-            <p className="mt-2 text-xs text-faint">Over-by-over Worm curve needs ball-by-ball deliveries; showing total runs from the latest score snapshot.</p>
-          </Card>
-          <Card title="Manhattan: runs per over">
-            <div className="h-64">
-              <ResponsiveContainer>
-                <BarChart data={snapChart} margin={{ top: 8, right: 16, bottom: 4, left: -8 }}>
-                  <CartesianGrid stroke={colors.grid} vertical={false} />
-                  <XAxis dataKey="inning" stroke={colors.axis} tick={{ fontSize: 12 }} />
-                  <YAxis stroke={colors.axis} tick={{ fontSize: 12 }} />
-                  <Tooltip contentStyle={tooltipStyle} />
-                  <Bar dataKey="runRate" name="Run rate (per over)" fill={colors.away} radius={[4, 4, 0, 0]} isAnimationActive={false} />
-                </BarChart>
-              </ResponsiveContainer>
-            </div>
-            <p className="mt-2 text-xs text-faint">Per-over bars need ball-by-ball deliveries; showing average run rate per over from the latest snapshot.</p>
-          </Card>
-        </div>
-        <Card title={`Win probability: ${match.homeTeam.shortName}`}>
-          <p className="text-sm text-muted">
-            ML win probability requires ball-by-ball delivery data (20-over matches). {sc.data?.note ? `${sc.data.note}.` : 'CricketData provides score snapshots only on this plan.'}
-          </p>
-        </Card>
-        <Card title="AI insights" action={user && <Button variant="ghost" onClick={getInsight} disabled={insight.loading}>{insight.loading ? 'Thinking…' : 'Get insights'}</Button>}>
-          {!user && <p className="text-sm text-muted">Log in to request Gemini AI insights.</p>}
-          {insight.error && <ErrorState message={insight.error} />}
-          {insight.data && <p className="whitespace-pre-line text-sm">{insight.data.content}</p>}
-          {user && !insight.data && !insight.error && <p className="text-sm text-muted">Insights use only this match's stored data.</p>}
-        </Card>
+        {live
+          ? <SnapshotCharts match={match} innings={progress} colors={colors} />
+          : <TotalsCharts match={match} lines={resolveSnapshotLines(match, snapLines)} colors={colors} />}
+        {winCard}
+        <AiInsightsCard user={user} insight={insight} getInsight={getInsight} />
       </div>
     )
   }
 
   const labelFor = (inn) => inn.inning.replace(/ Inning \d+$/i, '')
   const maxBatters = Math.max(...innings.map((inn) => inn.batting?.length ?? 0), 1)
-  const palette = [colors.away, colors.home]
+  // colour follows the team, as everywhere else
+  const palette = innings.map((inn) => (inn.team?.id === match.awayTeam.id ? colors.away : colors.home))
 
   // 1. Worm-style cumulative batting progression across batting order (real batter runs!)
   const wormRows = []
@@ -196,9 +316,11 @@ function ProviderScorecardAnalytics({ match, state, colors, user, insight, getIn
 
   return (
     <div className="space-y-4">
+      {live && <SnapshotCharts match={match} innings={progress} colors={colors} />}
+      {winCard}
       <div className="grid gap-4 lg:grid-cols-2">
         <Card
-          title="Worm: cumulative runs by batting order"
+          title="Runs added by batting order"
           action={<button type="button" className="text-xs text-muted underline" onClick={() => setShowTable(!showTable)}>{showTable ? 'Hide' : 'Show'} table</button>}
         >
           <div className="h-64">
@@ -225,7 +347,7 @@ function ProviderScorecardAnalytics({ match, state, colors, user, insight, getIn
         </Card>
 
         <Card
-          title={barMode === 'batting' ? 'Manhattan: runs by batter position' : 'Bowling: wickets by bowler'}
+          title={barMode === 'batting' ? 'Runs by batter' : 'Bowling: wickets by bowler'}
           action={
             <div className="flex gap-1 text-xs">
               <button type="button" onClick={() => setBarMode('batting')} className={`rounded px-2 py-0.5 ${barMode === 'batting' ? 'bg-accent text-on-accent' : 'bg-raised text-soft'}`}>Batting</button>
@@ -240,7 +362,7 @@ function ProviderScorecardAnalytics({ match, state, colors, user, insight, getIn
                   <CartesianGrid stroke={colors.grid} vertical={false} />
                   <XAxis dataKey="pos" stroke={colors.axis} tick={{ fontSize: 12 }} />
                   <YAxis stroke={colors.axis} tick={{ fontSize: 12 }} allowDecimals={false} />
-                  <Tooltip contentStyle={tooltipStyle} cursor={{ fill: 'rgba(255,255,255,0.04)' }}
+                  <Tooltip contentStyle={tooltipStyle} cursor={{ fill: 'var(--kb-raised)' }}
                     formatter={(v, name, item) => {
                       const idx = String(item.dataKey).split('_')[1]
                       return [`${v} runs (${item.payload[`inn_${idx}_name`] ?? ''})`, name]
@@ -256,7 +378,7 @@ function ProviderScorecardAnalytics({ match, state, colors, user, insight, getIn
                   <CartesianGrid stroke={colors.grid} vertical={false} />
                   <XAxis dataKey="slot" stroke={colors.axis} tick={{ fontSize: 12 }} />
                   <YAxis stroke={colors.axis} tick={{ fontSize: 12 }} allowDecimals={false} />
-                  <Tooltip contentStyle={tooltipStyle} cursor={{ fill: 'rgba(255,255,255,0.04)' }}
+                  <Tooltip contentStyle={tooltipStyle} cursor={{ fill: 'var(--kb-raised)' }}
                     formatter={(v, name, item) => {
                       const idx = String(item.dataKey).split('_')[1]
                       return [`${v} wkt, eco ${item.payload[`inn_${idx}_eco`] ?? '–'} (${item.payload[`inn_${idx}_name`] ?? ''})`, name]
@@ -341,16 +463,11 @@ function ProviderScorecardAnalytics({ match, state, colors, user, insight, getIn
           </div>
         </div>
         <p className="mt-3 text-xs text-faint">
-          Built from live CricketData scorecard statistics ({sc.data?.updatedAt ? `updated ${new Date(sc.data.updatedAt).toLocaleTimeString()}` : ''}{match.status === 'LIVE' ? ' · auto-refreshes every 60s' : ''}). Over-by-over curves and ML win probability require ball-by-ball feeds, which CricketData does not provide for this match.
+          Built from the full CricketData scorecard{sc.data?.updatedAt ? `, loaded ${new Date(sc.data.updatedAt).toLocaleString()}` : ''}.
         </p>
       </Card>
 
-      <Card title="AI insights" action={user && <Button variant="ghost" onClick={getInsight} disabled={insight.loading}>{insight.loading ? 'Thinking…' : 'Get insights'}</Button>}>
-        {!user && <p className="text-sm text-muted">Log in to request Gemini AI insights.</p>}
-        {insight.error && <ErrorState message={insight.error} />}
-        {insight.data && <p className="whitespace-pre-line text-sm">{insight.data.content}</p>}
-        {user && !insight.data && !insight.error && <p className="text-sm text-muted">Insights use only this match's stored data.</p>}
-      </Card>
+      <AiInsightsCard user={user} insight={insight} getInsight={getInsight} />
     </div>
   )
 }
@@ -368,7 +485,10 @@ export default function MatchAnalyticsPage() {
   const inningsTeams = Object.fromEntries((state?.innings ?? []).map((i) => [i.number, i.battingTeamId === home.id ? 'home' : 'away']))
   const overs = useMemo(() => overTable(balls, inningsTeams), [balls, inningsTeams]) // eslint-disable-line react-hooks/exhaustive-deps
   const bySeq = useMemo(() => Object.fromEntries(balls.map((b) => [b.sequence, b])), [balls])
-  const winSeries = (win.data?.series ?? []).map((p) => ({ ...p, pct: Math.round(p.homeWinProbability * 1000) / 10, label: bySeq[p.sequence] ? `${bySeq[p.sequence].innings === 1 ? '1st' : '2nd'} inns ${bySeq[p.sequence].over}.${bySeq[p.sequence].ball}` : `#${p.sequence}` }))
+  const ballInfo = (sequence) => {
+    const b = bySeq[sequence]
+    return b && { innings: b.innings, over: `${b.over}.${b.ball}`, note: b.wicketType ? 'wicket' : b.batRuns >= 4 ? String(b.batRuns) : '' }
+  }
 
   const getInsight = async () => {
     setInsight({ loading: true })
@@ -384,6 +504,8 @@ export default function MatchAnalyticsPage() {
       <ProviderScorecardAnalytics
         match={match}
         state={state}
+        events={events}
+        win={win}
         colors={colors}
         user={user}
         insight={insight}
@@ -418,7 +540,7 @@ export default function MatchAnalyticsPage() {
                 <CartesianGrid stroke={colors.grid} vertical={false} />
                 <XAxis dataKey="over" stroke={colors.axis} tick={{ fontSize: 12 }} />
                 <YAxis stroke={colors.axis} tick={{ fontSize: 12 }} allowDecimals={false} />
-                <Tooltip contentStyle={tooltipStyle} cursor={{ fill: 'rgba(255,255,255,0.04)' }}
+                <Tooltip contentStyle={tooltipStyle} cursor={{ fill: 'var(--kb-raised)' }}
                   formatter={(v, n, item) => [`${v} runs, ${item.payload[String(item.dataKey).replace('_runs', '_wkts')] ?? 0} wkt`, n]} />
                 <Legend />
                 {series.map(([k, t, c]) => <Bar key={k} dataKey={`${k}_runs`} name={t.shortName} fill={c} radius={[4, 4, 0, 0]} isAnimationActive={false} />)}
@@ -442,47 +564,8 @@ export default function MatchAnalyticsPage() {
         </Card>
       )}
 
-      <Card title={`Win probability: ${home.shortName}`}>
-        {win.data?.available ? (
-          <>
-            <div className="h-64">
-              <ResponsiveContainer>
-                <LineChart data={winSeries} margin={{ top: 8, right: 16, bottom: 4, left: -8 }}>
-                  <CartesianGrid stroke={colors.grid} vertical={false} />
-                  <XAxis dataKey="label" stroke={colors.axis} tick={{ fontSize: 11 }} minTickGap={40} />
-                  <YAxis domain={[0, 100]} stroke={colors.axis} tick={{ fontSize: 12 }} unit="%" />
-                  <ReferenceLine y={50} stroke={colors.axis} strokeDasharray="4 4" />
-                  <Tooltip contentStyle={tooltipStyle} formatter={(v) => [`${v}%`, `${home.shortName} to win`]} />
-                  <Line type="stepAfter" dataKey="pct" stroke={colors.home} strokeWidth={2} dot={false} isAnimationActive={false} />
-                </LineChart>
-              </ResponsiveContainer>
-            </div>
-            <p className="mt-2 text-xs text-faint">{win.data.note} · model {win.data.modelVersion}</p>
-            <h3 className="mt-4 text-sm font-semibold text-soft">Turning points</h3>
-            {win.data.turningPoints?.length ? (
-              <ul className="mt-2 space-y-1 text-sm">
-                {win.data.turningPoints.map((t) => {
-                  const b = bySeq[t.sequence]
-                  return (
-                    <li key={t.sequence}>
-                      {b ? `Innings ${b.innings}, ${b.over}.${b.ball}${b.wicketType ? ' (wicket)' : b.batRuns >= 4 ? ` (${b.batRuns})` : ''}` : `Event ${t.sequence}`}:
-                      {' '}{home.shortName} {Math.round(t.before * 100)}% → {Math.round(t.after * 100)}%
-                    </li>
-                  )
-                })}
-              </ul>
-            ) : <p className="text-sm text-muted">No swing of 8 points or more yet.</p>}
-            <p className="mt-1 text-xs text-faint">Turning points are the biggest swings in the model's probability; they are not separately evaluated.</p>
-          </>
-        ) : <p className="text-sm text-muted">{win.data?.note ?? win.error ?? 'Loading…'}</p>}
-      </Card>
-
-      <Card title="AI insights" action={user && <Button variant="ghost" onClick={getInsight} disabled={insight.loading}>{insight.loading ? 'Thinking…' : 'Get insights'}</Button>}>
-        {!user && <p className="text-sm text-muted">Log in to request AI insights.</p>}
-        {insight.error && <ErrorState message={insight.error} />}
-        {insight.data && <p className="whitespace-pre-line text-sm">{insight.data.content}</p>}
-        {user && !insight.data && !insight.error && <p className="text-sm text-muted">Insights use only this match's stored data.</p>}
-      </Card>
+      <WinProbabilityCard win={win} home={home} colors={colors} pointInfo={ballInfo} />
+      <AiInsightsCard user={user} insight={insight} getInsight={getInsight} />
     </div>
   )
 }

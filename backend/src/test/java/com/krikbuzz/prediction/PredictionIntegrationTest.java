@@ -4,8 +4,11 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.krikbuzz.auth.TokenService;
 import com.krikbuzz.match.MatchEventStore;
+import com.krikbuzz.integration.cricket.ProviderMatch;
+import com.krikbuzz.integration.cricket.ProviderMatchImporter;
 import com.krikbuzz.match.MatchFormat;
 import com.krikbuzz.match.MatchRepository;
+import com.krikbuzz.match.MatchSource;
 import com.krikbuzz.scoring.MatchScoreState;
 import com.krikbuzz.simulator.SimulatorDtos.CreateSimulationRequest;
 import com.krikbuzz.simulator.SimulatorService;
@@ -21,6 +24,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -42,6 +46,7 @@ class PredictionIntegrationTest {
     @Autowired MatchEventStore store;
     @Autowired MatchRepository matches;
     @Autowired PredictionRepository predictions;
+    @Autowired ProviderMatchImporter importer;
 
     @Test
     void fullPredictionLifecycle() throws Exception {
@@ -119,6 +124,46 @@ class PredictionIntegrationTest {
         mvc.perform(get("/api/v1/leaderboard?scope=GLOBAL")).andExpect(status().isOk())
                 .andExpect(jsonPath("$.rows").isArray());
         mvc.perform(get("/api/v1/leaderboard?scope=MATCH")).andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void realMatchFirstInningsScoreIsSettledFromProviderScores() throws Exception {
+        String ext = "fi-" + System.nanoTime();
+        String home = "Home " + ext, away = "Away " + ext;
+        importReal(ext, home, away, "Match not started", false, false);
+        var match = matches.findBySourceAndExternalId(MatchSource.CRICKETDATA, ext).orElseThrow();
+        User fan = testUsers.create(Role.USER);
+        submit(bearer(fan), match.getId(), "FIRST_INNINGS_SCORE", 170).andExpect(status().isOk());
+        submit(bearer(fan), match.getId(), "TOP_SCORER", 1).andExpect(status().isBadRequest());
+
+        // the away side bats first although the provider lists the home side first
+        importReal(ext, home, away, "Live", true, false, new ProviderMatch.InningsScore(away + " Inning 1", 60, 1, "8"));
+        // the final totals arrive in the same update as the result
+        importReal(ext, home, away, home + " won by 4 wkts", true, true,
+                new ProviderMatch.InningsScore(home + " Inning 1", 168, 6, "19.2"),
+                new ProviderMatch.InningsScore(away + " Inning 1", 164, 7, "20"));
+
+        Prediction p = predictions.findByUserIdAndMatchId(fan.getId(), match.getId()).get(0);
+        assertThat(p.getStatus()).isEqualTo(PredictionStatus.WON);
+        assertThat(p.getPointsAwarded()).isEqualTo(20); // 6 runs off 164
+    }
+
+    @Test
+    void abandonedRealMatchVoidsTheFirstInningsScore() throws Exception {
+        String ext = "nr-" + System.nanoTime();
+        importReal(ext, "Home " + ext, "Away " + ext, "Match not started", false, false);
+        long id = matches.findBySourceAndExternalId(MatchSource.CRICKETDATA, ext).orElseThrow().getId();
+        User fan = testUsers.create(Role.USER);
+        submit(bearer(fan), id, "FIRST_INNINGS_SCORE", 40).andExpect(status().isOk());
+        importReal(ext, "Home " + ext, "Away " + ext, "No result due to rain", true, true,
+                new ProviderMatch.InningsScore("Away " + ext + " Inning 1", 40, 1, "5"));
+        assertThat(predictions.findByUserIdAndMatchId(fan.getId(), id).get(0).getStatus()).isEqualTo(PredictionStatus.VOID);
+    }
+
+    private void importReal(String ext, String home, String away, String statusText, boolean started, boolean ended,
+                            ProviderMatch.InningsScore... scores) {
+        importer.importAll(List.of(new ProviderMatch("CRICKETDATA", ext, null, MatchFormat.T20, statusText, null, null,
+                List.of(home, away), List.of(scores), started, ended, null, null, null, null, null, List.of())));
     }
 
     private String bearer(User u) {

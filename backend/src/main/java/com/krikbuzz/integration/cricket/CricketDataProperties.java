@@ -30,6 +30,7 @@ public record CricketDataProperties(
         @DefaultValue("10") int maxFollowedSeries,
         @DefaultValue("10") int scorecardCost,
         @DefaultValue("2") int scorecardDailyLimit,
+        @DefaultValue("30") int scorecardAutoDailyHits,
         @DefaultValue({"India", "tour of", "Big Bash", "SA20", "Bangladesh Premier League", "ILT20",
                 "Indian Premier League", "World Cup"}) List<String> seriesSearches) {
 
@@ -42,7 +43,7 @@ public record CricketDataProperties(
                                  Duration currentMatchesCacheTtl, Duration matchInfoCacheTtl, boolean pollingEnabled) {
         this(baseUrl, apiKey, connectTimeout, readTimeout, maxRetries, retryBackoff, dailyLimit, dailyReserve,
                 currentMatchesCacheTtl, matchInfoCacheTtl, pollingEnabled,
-                Duration.ofMinutes(10), Duration.ofHours(24), Duration.ofHours(6), 10, 10, 2,
+                Duration.ofMinutes(10), Duration.ofHours(24), Duration.ofHours(6), 10, 10, 2, 30,
                 List.of("India", "tour of", "Big Bash", "SA20", "Bangladesh Premier League", "ILT20",
                         "Indian Premier League", "World Cup"));
     }

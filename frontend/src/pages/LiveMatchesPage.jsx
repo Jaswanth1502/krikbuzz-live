@@ -4,7 +4,10 @@ import { ChevronRight, Search } from 'lucide-react'
 import MatchCard from '../components/MatchCard.jsx'
 import { AsyncBlock, Button } from '../components/ui.jsx'
 import useAsync from '../hooks/useAsync.js'
+import useVisibleInterval from '../hooks/useVisibleInterval.js'
 import { matchApi } from '../services/api.js'
+
+const REFRESH_INTERVAL_MS = 60_000
 
 const FILTERS = {
   all: { label: 'All', status: undefined, sort: undefined },
@@ -85,7 +88,7 @@ function AllCategoriesView({ groups, loading, error, reload, onSelectCategory })
 
 function CategoryMatchesView({ category, filter, format, source, query, page, setPage }) {
   const f = FILTERS[filter]
-  const { data, loading, error, reload } = useAsync(
+  const { data, loading, error, reload, refresh } = useAsync(
     () => matchApi.list({
       category,
       status: f.status,
@@ -98,6 +101,8 @@ function CategoryMatchesView({ category, filter, format, source, query, page, se
     }),
     [category, filter, format, source, query, page],
   )
+
+  useVisibleInterval(refresh, REFRESH_INTERVAL_MS)
 
   const seriesGroups = useMemo(() => groupBySeries(data?.content ?? []), [data])
 
@@ -152,6 +157,8 @@ export default function LiveMatchesPage() {
     }),
     [filter, format, source, query, perCategory],
   )
+
+  useVisibleInterval(byCat.refresh, REFRESH_INTERVAL_MS)
 
   const counts = useMemo(() => {
     const map = {}

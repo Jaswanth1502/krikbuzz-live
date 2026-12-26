@@ -12,6 +12,8 @@ PostgreSQL 16, owned by Flyway (`backend/src/main/resources/db/migration`). Hibe
 | V3 | `V3__ai_commentary_context.sql` | `ai_commentary.innings_number`, `event_sequence` (unique per moment / innings summary); `ai_conversations.context_sequence` |
 | V4 | `V4__match_video.sql` | `match_video_streams` (one licensed stream link per match) |
 | V5 | `V5__match_category.sql` | `matches.category` (`INTERNATIONAL`, `LEAGUES`, `DOMESTIC`, `WOMEN`, `OTHER`; default `OTHER`) with CHECK constraint and index |
+| V6 | `V6__provider_scorecards.sql` | `provider_scorecards` (saved batting and bowling card of a real match as JSON, one per match; removed with the match). Adds a table only, existing data is untouched |
+| V7 | `V7__official_watch_links.sql` | `official_watch_links` (the official broadcaster page of a series, for the "Watch live on …" button). Adds a table only |
 
 ## Tables
 
@@ -36,6 +38,7 @@ PostgreSQL 16, owned by Flyway (`backend/src/main/resources/db/migration`). Hibe
 | `player_predictions` | PlayerPrediction (prediction) | `evaluated` flag |
 | `simulator_configs` | SimulatorConfig (simulator) | PK/FK match (cascade); ordered XIs as JSONB; seed; ball interval 50–60000 ms |
 | `match_video_streams` | MatchVideoStream (video) | PK/FK match (cascade); kind YOUTUBE/HLS; embed URL must be https (http only for localhost); FK `rights_confirmed_by` user + timestamp |
+| `official_watch_links` | OfficialWatchLink (video) | PK/FK tournament (cascade); url must be https |
 | `api_usage` | ApiUsage (integration.cricket) | unique (provider, usage_date) — daily quota tracking |
 
 ## Transaction boundaries (planned use)

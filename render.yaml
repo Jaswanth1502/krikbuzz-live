@@ -1,0 +1,59 @@
+# Free hosting on Render: https://dashboard.render.com/blueprints -> New Blueprint Instance -> this repository.
+# Render asks for every value marked "sync: false". Never write those values in this file. Guide: DEPLOY_FREE.md
+services:
+  - type: web
+    name: krikbuzz
+    runtime: docker
+    plan: free
+    region: singapore
+    dockerfilePath: ./deploy/render/Dockerfile
+    dockerContext: .
+    healthCheckPath: /actuator/health
+    autoDeployTrigger: checksPass   # a push goes live only after CI is green
+    envVars:
+      - key: DATABASE_URL           # Neon connection string
+        sync: false
+      - key: ADMIN_EMAIL
+        sync: false
+      - key: ADMIN_USERNAME
+        sync: false
+      - key: ADMIN_PASSWORD
+        sync: false
+      - key: CRICKETDATA_API_KEY
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true
+      - key: CRICKETDATA_POLLING_ENABLED
+        value: "true"
+      - key: REDIS_URL
+        fromService:
+          type: keyvalue
+          name: krikbuzz-redis
+          property: connectionString
+      - key: ML_SERVICE_URL
+        fromService:
+          type: web
+          name: krikbuzz-ml
+          envVarKey: RENDER_EXTERNAL_URL
+
+  - type: web
+    name: krikbuzz-ml
+    runtime: docker
+    plan: free
+    region: singapore
+    rootDir: ml-service
+    healthCheckPath: /health
+    envVars:
+      - key: PORT
+        value: "8000"   # the port its Dockerfile listens on
+    autoDeployTrigger: checksPass
+
+  # Remembers which CricketData requests were already made, so waking up does not spend the daily limit again.
+  - type: keyvalue
+    name: krikbuzz-redis
+    plan: free
+    region: singapore
+    maxmemoryPolicy: noeviction
+    ipAllowList: []   # reachable only from the services above

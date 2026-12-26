@@ -17,10 +17,10 @@ public class CricketDataAdminController {
     private final CricketDataProperties props;
     private final ApiUsageService usage;
     private final CricketDataSyncService sync;
-    private final CricketDataScorecardController scorecards;
+    private final ScorecardService scorecards;
 
     public CricketDataAdminController(CricketDataProperties props, ApiUsageService usage,
-                                      CricketDataSyncService sync, CricketDataScorecardController scorecards) {
+                                      CricketDataSyncService sync, ScorecardService scorecards) {
         this.props = props;
         this.usage = usage;
         this.sync = sync;
@@ -48,10 +48,10 @@ public class CricketDataAdminController {
         return sync.syncMatch(externalId);
     }
 
-    /** Fetches and caches one match's full scorecard (counts real hit cost against daily limit). */
+    /** Fetches and saves one match's full scorecard (counts real hit cost against daily limit). */
     @PostMapping("/matches/{externalId}/scorecard/sync")
     public CricketDataScorecardController.ScorecardResponse syncScorecard(@PathVariable String externalId) {
-        return scorecards.fetchAndCacheByExternalId(externalId);
+        return scorecards.fetchForAdmin(externalId);
     }
 
     @ExceptionHandler(CricketDataException.class)

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { Link } from 'react-router-dom'
 import BallChip from '../components/BallChip.jsx'
 import { Card, EmptyState } from '../components/ui.jsx'
 import { useMatch } from '../context/MatchContext.jsx'
@@ -6,7 +7,8 @@ import { aiApi } from '../services/api.js'
 import { subscribe } from '../services/liveSocket.js'
 import { useAuthStore } from '../store/authStore.js'
 import { errorMessage } from '../services/apiClient.js'
-import { ballLabel, deliveriesFromEvents, parsePayload, resolveSnapshotLines, snapshotRunRate, titleCase } from '../utils/cricket.js'
+import { ballLabel, deliveriesFromEvents, runRate, titleCase } from '../utils/cricket.js'
+import { ballsText, inningsStretches, snapshotFeed, snapshotInnings } from '../utils/snapshots.js'
 
 /** Plain factual line built from the stored delivery; no invented colour. */
 function describe(b, name) {
@@ -28,13 +30,8 @@ export default function CommentaryPage() {
   const [ai, setAi] = useState([])
   const [summary, setSummary] = useState({})
   const balls = useMemo(() => deliveriesFromEvents(events).slice().reverse(), [events])
-  const snapshots = useMemo(
-    () => events
-      .filter((e) => e.type === 'SCORE_SNAPSHOT')
-      .map((e) => ({ sequence: e.sequence, occurredAt: e.occurredAt, ...parsePayload(e) }))
-      .reverse(),
-    [events],
-  )
+  const updates = useMemo(() => snapshotFeed(match, events), [match, events])
+  const updateInnings = useMemo(() => snapshotInnings(match, events), [match, events])
   const aiBySeq = useMemo(() => Object.fromEntries(ai.filter((c) => c.eventSequence).map((c) => [c.eventSequence, c])), [ai])
 
   useEffect(() => {
@@ -53,14 +50,9 @@ export default function CommentaryPage() {
   }
 
   const completed = (state?.innings ?? []).filter((i) => i.completed)
-  const snapshotInnings = useMemo(
-    () => (completed.length ? [] : resolveSnapshotLines(match, state?.snapshot?.lines ?? [])),
-    [completed.length, match, state?.snapshot?.lines],
-  )
-
   return (
     <div className="grid gap-4 lg:grid-cols-3">
-      <Card title={balls.length ? 'Ball by ball' : 'Live score updates'} className="lg:col-span-2">
+      <Card title={balls.length ? 'Ball by ball' : match.source === 'SIMULATED' ? 'Ball by ball' : 'Match updates'} className="lg:col-span-2">
         {balls.length ? (
           <ol className="divide-y divide-line">
             {balls.map((b, i) => {
@@ -80,53 +72,36 @@ export default function CommentaryPage() {
               )
             })}
           </ol>
-        ) : snapshots.length ? (
+        ) : updates.length ? (
           <div className="space-y-4">
             {ai.length > 0 && (
               <div className="space-y-2 border-b border-line pb-3">
                 <div className="text-xs font-semibold uppercase tracking-wide text-accent-text">AI commentary</div>
-                {ai.slice(0, 6).map((c) => (
-                  <p key={c.id} className="text-sm text-soft italic">{c.content}</p>
-                ))}
+                {ai.slice(0, 6).map((c) => <p key={c.id} className="text-sm text-soft italic">{c.content}</p>)}
               </div>
             )}
+            {match.status === 'COMPLETED' && match.resultText && <p className="text-sm font-semibold text-accent-text">{match.resultText}</p>}
             <ol className="divide-y divide-line">
-              {snapshots.map((snap) => {
-                const lines = resolveSnapshotLines(match, snap.lines ?? [])
-                const ts = snap.capturedAt || snap.occurredAt
-                return (
-                  <li key={snap.sequence} className="py-3 text-sm">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="font-semibold text-ink">
-                        {snap.statusText || 'Score update'}
-                      </span>
-                      {ts && (
-                        <span className="font-mono text-xs text-muted">
-                          {new Date(ts).toLocaleTimeString()}
-                        </span>
-                      )}
+              {updates.map((u) => (
+                <li key={u.key} className="py-2.5">
+                  {u.inningsEnd && <div className="mb-2 text-xs uppercase tracking-wide text-faint">{u.inningsEnd}</div>}
+                  <div className="flex items-start gap-3 text-sm">
+                    <span className="w-10 shrink-0 pt-1 font-mono text-muted">{u.over}</span>
+                    {u.chip && <span className="flex w-10 shrink-0 justify-center"><BallChip label={u.chip} /></span>}
+                    <div className="min-w-0 flex-1">
+                      <p className="font-semibold">{u.headline}</p>
+                      {u.details && <p className="mt-0.5 text-soft">{u.details}</p>}
                     </div>
-                    {lines.length > 0 && (
-                      <div className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1 text-xs text-soft">
-                        {lines.map((l, idx) => (
-                          <span key={idx} className="tabular-nums">
-                            <span className="font-medium text-ink">{l.displayLabel}</span>: {l.runs}/{l.wickets}
-                            {l.overs ? ` (${l.overs} ov, RR ${snapshotRunRate(l.runs, l.overs)})` : ''}
-                          </span>
-                        ))}
-                      </div>
-                    )}
-                  </li>
-                )
-              })}
+                    {u.at && <time className="shrink-0 pt-0.5 text-xs text-muted" dateTime={u.at}>{new Date(u.at).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}</time>}
+                  </div>
+                </li>
+              ))}
             </ol>
-            <p className="text-xs text-muted">
-              CricketData's free plan (100 hits/day) delivers periodic score snapshots rather than ball-by-ball commentary. For live ball-by-ball updates, start a demo match in Admin → Simulator.
-            </p>
+            <p className="text-xs text-faint">Written from CricketData score updates, which arrive every few minutes. Ball-by-ball text is available for demo matches.</p>
           </div>
-        ) : <EmptyState>No deliveries recorded yet{match.source !== 'SIMULATED' ? ' (the free CricketData plan provides score snapshots, not ball-by-ball data)' : ''}.</EmptyState>}
+        ) : <EmptyState>{match.source === 'SIMULATED' ? 'No deliveries recorded yet.' : 'Updates appear here once the match starts.'}</EmptyState>}
       </Card>
-      <Card title="Innings summaries (AI)">
+      <Card title={updateInnings.length ? 'Innings summary' : 'Innings summaries (AI)'}>
         {completed.length ? completed.map((inn) => (
           <div key={inn.number} className="mb-4 space-y-2 text-sm">
             <div className="font-semibold">Innings {inn.number}</div>
@@ -139,19 +114,27 @@ export default function CommentaryPage() {
                   </button>
                 )}
           </div>
-        )) : snapshotInnings.length > 0 ? (
+        )) : updateInnings.length > 0 ? (
           <div className="space-y-3 text-sm">
-            {snapshotInnings.map((inn, idx) => (
-              <div key={idx} className="rounded-lg bg-raised p-3 ring-1 ring-line">
-                <div className="font-semibold">{inn.displayLabel}</div>
-                <div className="mt-0.5 tabular-nums text-soft">
-                  {inn.runs}/{inn.wickets}{inn.overs ? ` (${inn.overs} ov · RR ${snapshotRunRate(inn.runs, inn.overs)})` : ''}
+            {updateInnings.map((inn) => {
+              const last = inn.points[inn.points.length - 1]
+              const stretches = inningsStretches(inn)
+              return (
+                <div key={inn.key} className="rounded-lg bg-raised p-3 ring-1 ring-line">
+                  <div className="font-semibold">{inn.team.name}{inn.num > 1 ? ' (2nd innings)' : ''}</div>
+                  <div className="mt-0.5 tabular-nums text-soft">
+                    {last.runs}/{last.wickets} ({ballsText(last.balls)} ov · RR {runRate(last.runs, last.balls)})
+                  </div>
+                  {stretches && (
+                    <dl className="mt-2 space-y-1 text-xs">
+                      <div><dt className="inline text-muted">Fastest scoring: </dt><dd className="inline">{stretches.fastest}</dd></div>
+                      <div><dt className="inline text-muted">Slowest scoring: </dt><dd className="inline">{stretches.slowest}</dd></div>
+                    </dl>
+                  )}
                 </div>
-              </div>
-            ))}
-            <p className="text-xs text-muted">
-              AI prose innings summaries require ball-by-ball innings completion events. Use <strong>Ask the Match</strong> or <strong>Analytics → AI insights</strong> for instant Gemini analysis on this real match.
-            </p>
+              )
+            })}
+            <Link to={`/matches/${match.id}/analytics`} className="inline-block text-accent-text underline">See charts and AI insights</Link>
           </div>
         ) : <p className="text-sm text-muted">Summaries appear once an innings is complete.</p>}
       </Card>

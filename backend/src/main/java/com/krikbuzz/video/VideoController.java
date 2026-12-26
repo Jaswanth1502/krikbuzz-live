@@ -2,12 +2,17 @@ package com.krikbuzz.video;
 
 import com.krikbuzz.auth.CurrentUser;
 import com.krikbuzz.common.ResourceNotFoundException;
+import com.krikbuzz.match.Match;
+import com.krikbuzz.match.MatchDtos.MatchResponse;
 import com.krikbuzz.match.MatchRepository;
+import com.krikbuzz.match.MatchService;
+import com.krikbuzz.match.MatchStatus;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -24,24 +29,42 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.time.Clock;
 import java.time.Instant;
+import java.util.List;
+import java.util.Set;
 
 @RestController
 public class VideoController {
 
+    private static final Set<MatchStatus> IN_PLAY = Set.of(MatchStatus.LIVE, MatchStatus.PAUSED, MatchStatus.INNINGS_BREAK);
+    private static final int MAX_STREAM_CARDS = 12;
+
     private final VideoProvider provider;
     private final MatchRepository matches;
     private final MatchVideoStreamRepository streams;
+    private final OfficialWatchLinkRepository watchLinks;
+    private final MatchService matchService;
     private final boolean allowLocalHttp;
 
     public VideoController(VideoProvider provider, MatchRepository matches, MatchVideoStreamRepository streams,
+                           OfficialWatchLinkRepository watchLinks, MatchService matchService,
                            @Value("${krikbuzz.video.allow-local-http:false}") boolean allowLocalHttp) {
         this.provider = provider;
         this.matches = matches;
         this.streams = streams;
+        this.watchLinks = watchLinks;
+        this.matchService = matchService;
         this.allowLocalHttp = allowLocalHttp;
     }
 
-    public record VideoView(boolean available, String provider, String message, VideoProvider.VideoStream stream) {
+    public record VideoView(boolean available, String provider, String message, VideoProvider.VideoStream stream,
+                            OfficialService.Link officialLink) {
+    }
+
+    /** A live match whose stream plays inside the app. */
+    public record StreamCard(MatchResponse match, String attribution, String thumbnailUrl) {
+    }
+
+    public record WatchLinkRequest(@NotBlank @Size(max = 2000) String url) {
     }
 
     /** Admin input: the link, who it comes from, and an explicit confirmation of the right to show it. */
@@ -60,11 +83,38 @@ public class VideoController {
 
     @GetMapping("/api/v1/matches/{matchId}/video")
     public VideoView video(@PathVariable long matchId) {
-        requireMatch(matchId);
+        OfficialService.Link official = officialLink(findMatch(matchId));
         return provider.streamFor(matchId)
-                .map(s -> new VideoView(true, provider.name(), null, s))
+                .map(s -> new VideoView(true, provider.name(), null, s, official))
                 .orElseGet(() -> new VideoView(false, provider.name(),
-                        "No live video for this match. Video plays only from a stream we are licensed to show.", null));
+                        "No live video for this match. Video plays only from a stream we are licensed to show.", null, official));
+    }
+
+    /** Live matches with a stream attached, for the "Free live streams" section on the home page. */
+    @GetMapping("/api/v1/matches/streams")
+    public List<StreamCard> liveStreams() {
+        return streams.findByMatchStatusIn(IN_PLAY, PageRequest.of(0, MAX_STREAM_CARDS)).stream()
+                .map(s -> new StreamCard(matchService.get(s.getMatchId()), s.getAttribution(), s.thumbnailUrl()))
+                .toList();
+    }
+
+    /** Saves the official broadcaster page for the match's whole series. */
+    @PutMapping("/api/v1/admin/matches/{matchId}/watch-link")
+    @Transactional
+    public OfficialService.Link saveWatchLink(@PathVariable long matchId, @Valid @RequestBody WatchLinkRequest req) {
+        long seriesId = requireSeries(matchId);
+        OfficialService.Link link = OfficialService.parse(req.url());
+        OfficialWatchLink row = watchLinks.findById(seriesId).orElseGet(() -> new OfficialWatchLink(seriesId));
+        row.update(link);
+        watchLinks.save(row);
+        return link;
+    }
+
+    @DeleteMapping("/api/v1/admin/matches/{matchId}/watch-link")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @Transactional
+    public void removeWatchLink(@PathVariable long matchId) {
+        watchLinks.deleteById(requireSeries(matchId));
     }
 
     @PutMapping("/api/v1/admin/matches/{matchId}/video")
@@ -91,6 +141,24 @@ public class VideoController {
         ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, e.getMessage());
         pd.setTitle("Bad Request");
         return pd;
+    }
+
+    private Match findMatch(long matchId) {
+        return matches.findWithTeamsById(matchId).orElseThrow(() -> new ResourceNotFoundException("Match", matchId));
+    }
+
+    private OfficialService.Link officialLink(Match match) {
+        if (match.getTournament() == null) return null;
+        return watchLinks.findById(match.getTournament().getId())
+                .map(l -> new OfficialService.Link(l.getName(), l.getUrl())).orElse(null);
+    }
+
+    private long requireSeries(long matchId) {
+        Match match = findMatch(matchId);
+        if (match.getTournament() == null) {
+            throw new InvalidStreamLinkException("This match has no series, so an official link cannot be saved for it.");
+        }
+        return match.getTournament().getId();
     }
 
     private void requireMatch(long matchId) {

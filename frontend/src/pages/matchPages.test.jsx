@@ -15,6 +15,7 @@ vi.mock('../services/api.js', () => ({
   aiApi: { commentary: vi.fn(), summary: vi.fn() },
   chatApi: { history: vi.fn(), send: vi.fn() },
   predictionApi: { summary: vi.fn(), mine: vi.fn(), submit: vi.fn() },
+  matchApi: { winProbability: vi.fn(() => Promise.resolve({ available: false })) },
 }))
 vi.mock('../services/liveSocket.js', () => ({ subscribe: vi.fn(() => () => {}) }))
 
@@ -32,18 +33,17 @@ describe('ScorecardPage', () => {
     renderWith(<ScorecardPage />)
     const rows = screen.getAllByRole('row')
     expect(within(rows[1]).getByText('Asha Rao')).toBeInTheDocument()
-    expect(within(rows[1]).getByText('Bowled (b Cal Moss)')).toBeInTheDocument()
-    expect(within(rows[2]).getByText('not out')).toBeInTheDocument()
-    expect(screen.getByText(/Extras 1/)).toBeInTheDocument()
-    expect(screen.getByText(/5-1 \(Asha Rao, 0.3\)/)).toBeInTheDocument()
+    expect(within(rows[1]).getByText('b Cal Moss')).toBeInTheDocument()
+    expect(within(rows[2]).getByText('batting')).toBeInTheDocument()
+    expect(screen.getByText('b 0, lb 0, wd 1, nb 0')).toBeInTheDocument()
+    expect(screen.getByText('5-1').closest('li')).toHaveTextContent('5-1 Asha Rao, 0.3 ov'); expect(screen.getByText('Fall of wickets')).toBeInTheDocument()
     expect(screen.getByText('0.4')).toBeInTheDocument() // bowler overs
   })
 
-  it('shows a summary table when only a provider snapshot exists', () => {
-    renderWith(<ScorecardPage />, liveValue({ state: { innings: [], snapshot: { lines: [{ inning: 'A Inning 1', runs: 150, wickets: 3, overs: '20' }] } } }))
-    expect(screen.getByText('Innings scorecard summary')).toBeInTheDocument()
-    expect(screen.getByText('A Inning 1')).toBeInTheDocument()
-    expect(screen.getByText('150')).toBeInTheDocument()
+  it('shows the total when only a provider snapshot exists', () => {
+    renderWith(<ScorecardPage />, liveValue({ events: [], state: { innings: [], snapshot: { lines: [{ inning: 'A Inning 1', runs: 150, wickets: 3, overs: '20' }] } } }))
+    expect(screen.getByRole('tab')).toHaveTextContent('A150/3(20 ov)')
+    expect(screen.getByText('20 ov · RR 7.50')).toBeInTheDocument()
   })
 })
 

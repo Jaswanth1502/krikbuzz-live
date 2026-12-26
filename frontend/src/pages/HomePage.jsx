@@ -1,14 +1,24 @@
 import { Link } from 'react-router-dom'
 import { ArrowRight } from 'lucide-react'
+import FreeStreams from '../components/FreeStreams.jsx'
 import MatchCard from '../components/MatchCard.jsx'
 import { AsyncBlock, Card } from '../components/ui.jsx'
 import useAsync from '../hooks/useAsync.js'
+import useVisibleInterval from '../hooks/useVisibleInterval.js'
 import { matchApi } from '../services/api.js'
+
+const REFRESH_INTERVAL_MS = 60_000
 
 export default function HomePage() {
   const live = useAsync(() => matchApi.list({ status: ['LIVE', 'PAUSED', 'INNINGS_BREAK'], size: 6, sort: 'scheduledStart,desc' }), [])
   const upcoming = useAsync(() => matchApi.list({ status: 'SCHEDULED', size: 6, sort: 'scheduledStart,asc' }), [])
   const recent = useAsync(() => matchApi.list({ status: 'COMPLETED', size: 6, sort: 'scheduledStart,desc' }), [])
+
+  useVisibleInterval(() => {
+    live.refresh()
+    upcoming.refresh()
+    recent.refresh()
+  }, REFRESH_INTERVAL_MS)
 
   return (
     <section className="space-y-6">
@@ -21,6 +31,8 @@ export default function HomePage() {
         </p>
         <Link to="/matches" className="mt-4 inline-flex items-center gap-1 font-semibold text-accent-text">All matches <ArrowRight className="h-4 w-4" /></Link>
       </div>
+
+      <FreeStreams />
 
       <Card title="Live now">
         <AsyncBlock loading={live.loading} error={live.error} onRetry={live.reload} empty={!live.data?.content?.length}

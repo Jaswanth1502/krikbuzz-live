@@ -63,7 +63,8 @@ public class CricketDataClient {
                     "CricketData API key is not configured (set CRICKETDATA_API_KEY)");
         }
         CricketDataException last = null;
-        for (int attempt = 0; attempt <= props.maxRetries(); attempt++) {
+        int retries = cost > 1 ? 0 : props.maxRetries(); // a retry of an expensive call could cost a third of the day
+        for (int attempt = 0; attempt <= retries; attempt++) {
             if (attempt > 0) sleep(props.retryBackoff().multipliedBy(1L << (attempt - 1)).toMillis());
             if (!usage.tryReserveCost(PROVIDER, cost, budget)) {
                 throw new CricketDataException(CricketDataException.Kind.QUOTA_EXHAUSTED,

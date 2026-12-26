@@ -1,5 +1,7 @@
 # Deployment guide
 
+For the free setup (Render and Neon, one web address, no server to manage), follow [DEPLOY_FREE.md](DEPLOY_FREE.md).
+
 Krikbuzz Live ships as three independent services plus two managed data stores:
 
 | Piece | Artifact | Suggested hosting |

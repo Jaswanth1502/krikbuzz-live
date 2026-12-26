@@ -25,6 +25,7 @@ export const matchApi = {
   scorecard: (id) => get(`/matches/${id}/scorecard`),
   events: (id, afterSeq = 0, limit = 500) => get(`/matches/${id}/events`, { afterSeq, limit }),
   winProbability: (id) => get(`/matches/${id}/win-probability`),
+  streams: () => get('/matches/streams'),
   video: (id) => get(`/matches/${id}/video`),
 }
 
@@ -71,6 +72,8 @@ export const adminApi = {
   cricketData: () => get('/admin/integrations/cricketdata'),
   syncCricketData: () => post('/admin/integrations/cricketdata/sync'),
   attachVideo: (matchId, body) => put(`/admin/matches/${matchId}/video`, body),
+  saveWatchLink: (matchId, url) => put(`/admin/matches/${matchId}/watch-link`, { url }),
+  removeWatchLink: (matchId) => apiClient.delete(`/admin/matches/${matchId}/watch-link`).then(() => null),
   removeVideo: (matchId) => apiClient.delete(`/admin/matches/${matchId}/video`).then(() => null),
   syncCricketDataMatch: (externalId) => post(`/admin/integrations/cricketdata/matches/${encodeURIComponent(externalId)}/sync`),
   syncCricketDataScorecard: (externalId) => post(`/admin/integrations/cricketdata/matches/${encodeURIComponent(externalId)}/scorecard/sync`),
