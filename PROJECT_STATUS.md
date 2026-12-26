@@ -1,6 +1,6 @@
 # Project status
 
-_Last updated: 2026-12-25_
+_Last updated: 2026-12-27_
 
 | Stage | Name | Status |
 |---|---|---|
@@ -304,3 +304,13 @@ Bugs found with the real APIs and fixed: answers were cut off because Gemini 3 t
 sentence); toss and winner were never imported because only `match_info` has them and nothing called it; the AI
 context ignored the toss of real matches; the frontend's 15 s timeout cancelled AI requests the backend later
 completed.
+
+## Recent milestones on `feature/smart-live-sync` (2026-12-26 – 2026-12-27)
+
+| Area | Status | Evidence |
+|---|---|---|
+| Match categories (International, Leagues, Domestic, Women, Other) | ✅ Done | Flyway V5 (`matches.category`), `MatchCategoryClassifier`, `GET /api/v1/matches/by-category`, `liveFirst=true`, tabbed `LiveMatchesPage` |
+| Series-first CricketData sync & smart live polling | ✅ Done | Daily UTC discovery (`followed_series` 7d TTL, partial retries after 1h), `/cricScore` live-only gating, Test play windows, dynamic India holdback/pacing (32 T20 / 40 ODI-Test, 2 post-end), `lastCheckedAt`, `"Stumps"` / `"Result awaited"` / `"Score delayed"`, 3-scenario 24h fake-clock tests (≤ 90 auto hits) |
+| Persisted scorecards, analytics, commentary & predictions for real matches | ✅ Done | Flyway V6 (`provider_scorecards`), `ScorecardAutoLoader` (`CRICKETDATA_SCORECARD_AUTO_DAILY_HITS=30`), `ScorecardView` (Google/Cricbuzz layout), real-match `SnapshotInnings`, `WinProbabilityListener` |
+| Watch & chat + official broadcaster links | ✅ Done | Flyway V7 (`official_watch_links`), `WatchTogether` (side-by-side video & Fan chat on desktop, stacked on phone), `FreeStreams` on Home, per-series HTTPS broadcaster links |
+| Latest verification | ✅ Passed | Backend `./mvnw -B clean verify`: **180 tests, 0 failures**; Frontend `npm ci`, `lint`, `test`, `build`: **13/13 files (55/55 tests)**; Docker Compose stack rebuilt (`postgres`, `redis`, `ml-service`, `backend`, `web`) |

@@ -235,3 +235,34 @@
     comparison & boundary breakdown, and Gemini AI insights) with 60s auto-refresh while LIVE.
 - Verified: full Docker Compose stack (`postgres`, `redis`, `ml-service`, `backend`, `web`) rebuilt and healthy on
   `http://localhost:8081` with live CricketData and Gemini keys enabled.
+
+## 2026-12-26 – 2026-12-27: Match categories, smart live sync, full real-match tabs & Watch & chat
+
+- **Match categories (`V5__match_category.sql`)**:
+  - Added `MatchCategory` (`INTERNATIONAL`, `LEAGUES`, `DOMESTIC`, `WOMEN`, `OTHER`), `MatchCategoryClassifier`,
+    startup `MatchCategoryBackfill`, `category` and `liveFirst=true` filters on `GET /api/v1/matches`, and
+    `GET /api/v1/matches/by-category`.
+  - Updated `LiveMatchesPage` with underlined category tabs, live counts from `by-category`, URL sync (`?category=`),
+    and series grouping.
+- **Series-first sync & quota-aware live polling**:
+  - Added `SeriesSelector`, `CricScoreParser`, and `CricketDataSyncStateStore` (Redis-backed with 7-day followed-series
+    TTL and partial retry queues for failed `/series` or `/series_info` calls after 1 hour).
+  - Daily discovery runs once per UTC calendar day; automatic discovery and `/currentMatches` never consume requests
+    held back for an India match (32 for T20, 40 for ODI/Test day).
+  - `/cricScore` runs only for active followed-series matches inside Test play windows (ignoring stale LIVE matches),
+    paces active India matches with `max(base, timeLeft / (remaining - 2))` keeping 2 post-end requests for the final
+    result, and records `lastCheckedAt` without creating duplicate `SCORE_SNAPSHOT` events.
+  - Added backend-sent `scoreDelayThresholdMs`, `Result awaited` / `Stumps` / `Score delayed` badges, silent 60s
+    visible-tab refresh on Home, Matches, and open match pages, and `docker-compose.yml` env passthrough.
+  - Fixed flaky `WinProbabilityIntegrationTest` with `awaitRowsStable`, and added 3 simulated 24-hour fake-clock
+    scenarios (`SmartLiveSyncUnitTest`) staying at or below 90 automatic hits.
+- **Scorecard, Analytics, Commentary & Predictions for all matches (`V6__provider_scorecards.sql`, commit `acc97cb`)**:
+  - Merged `origin/claude/project-thread-jv7u3t`: added `provider_scorecards`, `ScorecardStore`, `ScorecardService`,
+    `ScorecardAutoLoader` (`CRICKETDATA_SCORECARD_AUTO_DAILY_HITS=30`), `SnapshotInnings`, and Google/Cricbuzz-style
+    `ScorecardView` with team tabs, inline dismissal text, Extras/Total, and bowling tables.
+- **Watch & chat + official broadcaster links (`V7__official_watch_links.sql`, commit `aa1f2c1`)**:
+  - Merged `origin/claude/project-thread-wf364t`: added `official_watch_links`, `OfficialWatchLink`, `OfficialService`,
+    `WatchTogether` (side-by-side video + Fan chat on desktop, video/score/chat stacked on phone; nothing overlaid on
+    YouTube), `FreeStreams` on Home, and kept the standalone `Fan chat` tab.
+- **Verified**: backend `./mvnw -B clean verify` (180 tests, 0 failures), frontend `npm ci && npm run lint && npm test && npm run build`
+  (13/13 files, 55/55 tests), and Docker Compose rebuilt and running (`postgres`, `redis`, `ml-service`, `backend`, `web`).
