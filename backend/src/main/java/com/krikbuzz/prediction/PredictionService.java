@@ -9,11 +9,13 @@ import com.krikbuzz.match.MatchLifecycle;
 import com.krikbuzz.match.MatchService;
 import com.krikbuzz.match.MatchSource;
 import com.krikbuzz.match.MatchStatus;
+import com.krikbuzz.match.SnapshotInnings;
 import com.krikbuzz.player.PlayerRepository;
 import com.krikbuzz.prediction.PredictionDtos.CrowdSummary;
 import com.krikbuzz.prediction.PredictionDtos.PredictionResponse;
 import com.krikbuzz.prediction.PredictionDtos.VoteShare;
 import com.krikbuzz.scoring.MatchScoreState;
+import com.krikbuzz.scoring.ScoreSnapshot;
 import com.krikbuzz.simulator.SimulatorConfigRepository;
 import com.krikbuzz.user.User;
 import jakarta.persistence.EntityManager;
@@ -118,8 +120,8 @@ public class PredictionService {
                 return Long.toString(id);
             }
             case FIRST_INNINGS_SCORE -> {
-                if (m.getSource() == MatchSource.CRICKETDATA) {
-                    throw new InvalidMatchException("Score predictions are only available for simulated matches");
+                if (m.getSource() == MatchSource.CRICKETDATA && m.getOversPerInnings() == null) {
+                    throw new InvalidMatchException("Score predictions are only available for limited-overs matches");
                 }
                 int runs;
                 try {
@@ -132,6 +134,17 @@ public class PredictionService {
             }
         }
         throw new IllegalStateException();
+    }
+
+    /** First-innings total of a real match from its stored scores; null (void) when there was no result or it is unknown. */
+    private Integer providerFirstInningsRuns(Match m) {
+        boolean tied = m.getResultText() != null && m.getResultText().toLowerCase(java.util.Locale.ROOT).contains("tie");
+        if (m.getOversPerInnings() == null || (m.getWinner() == null && !tied)) return null;
+        List<ScoreSnapshot> history = store.snapshots(m.getId(), Long.MAX_VALUE);
+        Long first = SnapshotInnings.firstBattingTeamId(m, history);
+        if (first == null || history.isEmpty()) return null;
+        SnapshotInnings.Score score = SnapshotInnings.scores(m, history.getLast()).get(first);
+        return score == null ? null : score.runs();
     }
 
     private Set<Long> eligiblePlayers(Match m) {
@@ -168,7 +181,7 @@ public class PredictionService {
         PredictionScoring.Outcome outcome = m.getSource() == MatchSource.SIMULATED
                 ? PredictionScoring.Outcome.fromState(m.getWinner() == null ? null : m.getWinner().getId(), tie, s)
                 : new PredictionScoring.Outcome(m.getWinner() == null ? null : m.getWinner().getId(), false,
-                        null, null, null);
+                        null, null, providerFirstInningsRuns(m));
         Instant now = clock.instant();
         List<Prediction> toSettle = predictions.findByMatchIdAndStatusIn(m.getId(),
                 EnumSet.of(PredictionStatus.OPEN, PredictionStatus.LOCKED));

@@ -14,6 +14,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
 import java.time.Instant;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -61,6 +62,22 @@ public class MatchEventStore {
     @Transactional(readOnly = true)
     public MatchScoreState currentState(long matchId) {
         return states.findById(matchId).map(s -> read(s.getState())).orElse(null);
+    }
+
+    /** Every stored provider score of a match up to and including {@code maxSequence}, oldest first. */
+    @Transactional(readOnly = true)
+    public List<ScoreSnapshot> snapshots(long matchId, long maxSequence) {
+        return events.findByMatchIdAndEventTypeOrderBySequenceAsc(matchId, MatchEventType.SCORE_SNAPSHOT).stream()
+                .filter(e -> e.getSequence() <= maxSequence)
+                .map(e -> readSnapshot(e.getPayload())).toList();
+    }
+
+    private ScoreSnapshot readSnapshot(String json) {
+        try {
+            return mapper.readValue(json, ScoreSnapshot.class);
+        } catch (JsonProcessingException e) {
+            throw new IllegalStateException("Corrupt score snapshot", e);
+        }
     }
 
     @Transactional(readOnly = true)

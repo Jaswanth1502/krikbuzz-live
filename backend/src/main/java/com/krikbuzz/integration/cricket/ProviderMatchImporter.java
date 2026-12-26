@@ -133,12 +133,13 @@ public class ProviderMatchImporter {
         }
         MatchStatus before = isNew ? null : previousStatus;
         m = matches.save(m);
+        // before the lifecycle events: settling predictions on completion reads the final score
+        events.publishEvent(new ProviderSnapshotReceived(m.getId(), pm));
         if (status != before && status == MatchStatus.LIVE) events.publishEvent(new MatchLifecycle.WentLive(m.getId()));
         if (status != before && status == MatchStatus.COMPLETED) {
             if (before == MatchStatus.SCHEDULED || before == null) events.publishEvent(new MatchLifecycle.WentLive(m.getId()));
             events.publishEvent(new MatchLifecycle.Completed(m.getId()));
         }
-        events.publishEvent(new ProviderSnapshotReceived(m.getId(), pm));
         return isNew ? Outcome.CREATED : changed ? Outcome.UPDATED : Outcome.UNCHANGED;
     }
 

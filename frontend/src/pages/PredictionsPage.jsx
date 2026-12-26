@@ -1,8 +1,10 @@
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { AsyncBlock, Button, Card, ErrorState, Pill, inputClass } from '../components/ui.jsx'
+import WinProbabilityBar from '../components/WinProbabilityBar.jsx'
 import { useMatch } from '../context/MatchContext.jsx'
 import useAsync from '../hooks/useAsync.js'
+import useWinProbability from '../hooks/useWinProbability.js'
 import { predictionApi } from '../services/api.js'
 import { errorMessage } from '../services/apiClient.js'
 import { useAuthStore } from '../store/authStore.js'
@@ -16,18 +18,18 @@ export default function PredictionsPage() {
   const mine = useAsync(() => (user ? predictionApi.mine(match.id) : Promise.resolve([])), [match.id, user?.id])
   const [draft, setDraft] = useState({})
   const [msg, setMsg] = useState(null)
-  const simulatedOnly = match.source === 'SIMULATED'
+  const simulated = match.source === 'SIMULATED'
+  const limitedOvers = Boolean(match.oversPerInnings)
+  const win = useWinProbability(match.id)
   const squad = useMemo(() => Object.values(players).sort((a, b) => a.fullName.localeCompare(b.fullName)), [players])
   const open = summary.data?.open
   const myByType = Object.fromEntries((mine.data ?? []).map((p) => [p.type, p]))
 
   const types = [
     { type: 'MATCH_WINNER', label: 'Match winner', points: 10, input: 'team' },
-    ...(simulatedOnly ? [
-      { type: 'TOP_SCORER', label: 'Top scorer', points: 25, input: 'player' },
-      { type: 'TOP_WICKET_TAKER', label: 'Top wicket-taker', points: 25, input: 'player' },
-      { type: 'FIRST_INNINGS_SCORE', label: 'First-innings score', points: '10–30', input: 'number' },
-    ] : []),
+    { type: 'TOP_SCORER', label: 'Top scorer', points: 25, input: 'player', unavailable: !simulated },
+    { type: 'TOP_WICKET_TAKER', label: 'Top wicket-taker', points: 25, input: 'player', unavailable: !simulated },
+    ...(simulated || limitedOvers ? [{ type: 'FIRST_INNINGS_SCORE', label: 'First-innings score', points: '10–30', input: 'number' }] : []),
   ]
 
   const valueLabel = (type, value) => {
@@ -72,8 +74,10 @@ export default function PredictionsPage() {
                           {current.pointsAwarded > 0 && <span className="text-accent-text">+{current.pointsAwarded}</span>}
                         </div>
                       )}
+                      {t.unavailable && <div className="mt-1 text-sm text-muted">Demo matches only</div>}
+                      {!current && !t.unavailable && !open && <div className="mt-1 text-sm text-muted">No pick made</div>}
                     </div>
-                    {open && (
+                    {open && !t.unavailable && (
                       <>
                         {t.input === 'team' && (
                           <select aria-label={t.label} className={`${inputClass} w-56`} value={draft[t.type] ?? ''} onChange={(e) => setDraft({ ...draft, [t.type]: e.target.value })}>
@@ -98,11 +102,12 @@ export default function PredictionsPage() {
                 )
               })}
             </div>
-            {!simulatedOnly && <p className="mt-3 text-xs text-faint">Player and score predictions are only offered for simulated matches, because the free CricketData plan has no player statistics to settle them.</p>}
+            {!simulated && <p className="mt-3 text-xs text-faint">Player picks need squad lists and player statistics, which the app does not get for real matches.</p>}
             {msg && (msg.ok ? <p className="mt-3 text-sm text-accent-text">{msg.text}</p> : <div className="mt-3"><ErrorState message={msg.text} /></div>)}
           </AsyncBlock>
         )}
       </Card>
+      <div className="space-y-4">
       <Card title="What fans think">
         <AsyncBlock loading={summary.loading} error={summary.error} empty={!total} emptyText="No winner predictions yet.">
           <ul className="space-y-3 text-sm">
@@ -119,6 +124,8 @@ export default function PredictionsPage() {
         </AsyncBlock>
         <Link to={`/leaderboard?scope=MATCH&ref=${match.id}`} className="mt-4 inline-block text-sm text-accent-text underline">Match leaderboard</Link>
       </Card>
+      {win.data?.available && <Card title="What the model thinks"><WinProbabilityBar data={win.data} match={match} /></Card>}
+      </div>
     </div>
   )
 }

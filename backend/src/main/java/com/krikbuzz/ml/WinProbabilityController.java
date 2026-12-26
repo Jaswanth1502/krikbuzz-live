@@ -46,7 +46,7 @@ public class WinProbabilityController {
         if (!matches.existsById(matchId)) throw new ResourceNotFoundException("Match", matchId);
         List<WinPrediction> rows = predictions.findByMatchIdOrderByEventSequenceAsc(matchId);
         if (rows.isEmpty()) {
-            String note = ml.isEnabled() ? "No win probability yet (only 20-over matches, from the first delivery)"
+            String note = ml.isEnabled() ? "No win probability yet (only 20-over matches, from the first score while live)"
                     : "ML service is not configured";
             return new WinProbabilityView(false, note, null, false, null, List.of(), List.of());
         }

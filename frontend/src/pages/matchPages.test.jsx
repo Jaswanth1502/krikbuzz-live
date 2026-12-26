@@ -15,6 +15,7 @@ vi.mock('../services/api.js', () => ({
   aiApi: { commentary: vi.fn(), summary: vi.fn() },
   chatApi: { history: vi.fn(), send: vi.fn() },
   predictionApi: { summary: vi.fn(), mine: vi.fn(), submit: vi.fn() },
+  matchApi: { winProbability: vi.fn(() => Promise.resolve({ available: false })) },
 }))
 vi.mock('../services/liveSocket.js', () => ({ subscribe: vi.fn(() => () => {}) }))
 

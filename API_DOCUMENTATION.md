@@ -82,7 +82,7 @@ Delivery payload: `{kind:"DELIVERY", bowlerId, strikerId, nonStrikerId, batRuns,
 
 | Method | Path | Auth | Notes |
 |---|---|---|---|
-| PUT | `/api/v1/matches/{id}/predictions/{type}` | user | `{value}`; type ∈ MATCH_WINNER (team id), TOP_SCORER / TOP_WICKET_TAKER (player id, simulated only), FIRST_INNINGS_SCORE (runs, simulated only). 409 once locked |
+| PUT | `/api/v1/matches/{id}/predictions/{type}` | user | `{value}`; type ∈ MATCH_WINNER (team id), TOP_SCORER / TOP_WICKET_TAKER (player id, simulated only), FIRST_INNINGS_SCORE (runs; simulated and real limited-overs matches). 409 once locked |
 | GET | `/api/v1/matches/{id}/predictions/me` | user | your predictions for the match |
 | GET | `/api/v1/matches/{id}/predictions/summary` | public | `{matchId, open, matchWinner: [{value, votes}]}` |
 | GET | `/api/v1/users/me/predictions` | user | paged history |
