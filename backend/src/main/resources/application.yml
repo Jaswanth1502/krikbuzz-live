@@ -61,7 +61,22 @@ krikbuzz:
     daily-limit: ${CRICKETDATA_DAILY_LIMIT:100}  # free plan
     daily-reserve: 10                          # kept for manual admin syncs
     polling-enabled: ${CRICKETDATA_POLLING_ENABLED:false}
-    current-matches-cache-ttl: 10m             # also the polling interval; the daily budget caps total calls
+    poll-interval: ${CRICKETDATA_POLL_INTERVAL:10m}   # only runs while a match is live or about to start; 1m on paid plans
+    series-refresh-interval: ${CRICKETDATA_SERIES_REFRESH_INTERVAL:24h}
+    current-matches-refresh-interval: ${CRICKETDATA_CURRENT_MATCHES_REFRESH_INTERVAL:6h}
+    max-followed-series: ${CRICKETDATA_MAX_FOLLOWED_SERIES:10}
+    scorecard-cost: ${CRICKETDATA_SCORECARD_COST:10}
+    scorecard-daily-limit: ${CRICKETDATA_SCORECARD_DAILY_LIMIT:2}
+    series-searches:
+      - India
+      - tour of
+      - Big Bash
+      - SA20
+      - Bangladesh Premier League
+      - ILT20
+      - Indian Premier League
+      - World Cup
+    current-matches-cache-ttl: 10m
     match-info-cache-ttl: 3m
   realtime:
     # true when running more than one backend instance: events are relayed through Redis Pub/Sub

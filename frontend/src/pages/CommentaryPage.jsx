@@ -6,7 +6,7 @@ import { aiApi } from '../services/api.js'
 import { subscribe } from '../services/liveSocket.js'
 import { useAuthStore } from '../store/authStore.js'
 import { errorMessage } from '../services/apiClient.js'
-import { ballLabel, deliveriesFromEvents, titleCase } from '../utils/cricket.js'
+import { ballLabel, deliveriesFromEvents, parsePayload, resolveSnapshotLines, snapshotRunRate, titleCase } from '../utils/cricket.js'
 
 /** Plain factual line built from the stored delivery; no invented colour. */
 function describe(b, name) {
@@ -28,6 +28,13 @@ export default function CommentaryPage() {
   const [ai, setAi] = useState([])
   const [summary, setSummary] = useState({})
   const balls = useMemo(() => deliveriesFromEvents(events).slice().reverse(), [events])
+  const snapshots = useMemo(
+    () => events
+      .filter((e) => e.type === 'SCORE_SNAPSHOT')
+      .map((e) => ({ sequence: e.sequence, occurredAt: e.occurredAt, ...parsePayload(e) }))
+      .reverse(),
+    [events],
+  )
   const aiBySeq = useMemo(() => Object.fromEntries(ai.filter((c) => c.eventSequence).map((c) => [c.eventSequence, c])), [ai])
 
   useEffect(() => {
@@ -46,10 +53,14 @@ export default function CommentaryPage() {
   }
 
   const completed = (state?.innings ?? []).filter((i) => i.completed)
+  const snapshotInnings = useMemo(
+    () => (completed.length ? [] : resolveSnapshotLines(match, state?.snapshot?.lines ?? [])),
+    [completed.length, match, state?.snapshot?.lines],
+  )
 
   return (
     <div className="grid gap-4 lg:grid-cols-3">
-      <Card title="Ball by ball" className="lg:col-span-2">
+      <Card title={balls.length ? 'Ball by ball' : 'Live score updates'} className="lg:col-span-2">
         {balls.length ? (
           <ol className="divide-y divide-line">
             {balls.map((b, i) => {
@@ -69,6 +80,50 @@ export default function CommentaryPage() {
               )
             })}
           </ol>
+        ) : snapshots.length ? (
+          <div className="space-y-4">
+            {ai.length > 0 && (
+              <div className="space-y-2 border-b border-line pb-3">
+                <div className="text-xs font-semibold uppercase tracking-wide text-accent-text">AI commentary</div>
+                {ai.slice(0, 6).map((c) => (
+                  <p key={c.id} className="text-sm text-soft italic">{c.content}</p>
+                ))}
+              </div>
+            )}
+            <ol className="divide-y divide-line">
+              {snapshots.map((snap) => {
+                const lines = resolveSnapshotLines(match, snap.lines ?? [])
+                const ts = snap.capturedAt || snap.occurredAt
+                return (
+                  <li key={snap.sequence} className="py-3 text-sm">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="font-semibold text-ink">
+                        {snap.statusText || 'Score update'}
+                      </span>
+                      {ts && (
+                        <span className="font-mono text-xs text-muted">
+                          {new Date(ts).toLocaleTimeString()}
+                        </span>
+                      )}
+                    </div>
+                    {lines.length > 0 && (
+                      <div className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1 text-xs text-soft">
+                        {lines.map((l, idx) => (
+                          <span key={idx} className="tabular-nums">
+                            <span className="font-medium text-ink">{l.displayLabel}</span>: {l.runs}/{l.wickets}
+                            {l.overs ? ` (${l.overs} ov, RR ${snapshotRunRate(l.runs, l.overs)})` : ''}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                  </li>
+                )
+              })}
+            </ol>
+            <p className="text-xs text-muted">
+              CricketData's free plan (100 hits/day) delivers periodic score snapshots rather than ball-by-ball commentary. For live ball-by-ball updates, start a demo match in Admin → Simulator.
+            </p>
+          </div>
         ) : <EmptyState>No deliveries recorded yet{match.source !== 'SIMULATED' ? ' (the free CricketData plan provides score snapshots, not ball-by-ball data)' : ''}.</EmptyState>}
       </Card>
       <Card title="Innings summaries (AI)">
@@ -84,7 +139,21 @@ export default function CommentaryPage() {
                   </button>
                 )}
           </div>
-        )) : <p className="text-sm text-muted">Summaries appear once an innings is complete.</p>}
+        )) : snapshotInnings.length > 0 ? (
+          <div className="space-y-3 text-sm">
+            {snapshotInnings.map((inn, idx) => (
+              <div key={idx} className="rounded-lg bg-raised p-3 ring-1 ring-line">
+                <div className="font-semibold">{inn.displayLabel}</div>
+                <div className="mt-0.5 tabular-nums text-soft">
+                  {inn.runs}/{inn.wickets}{inn.overs ? ` (${inn.overs} ov · RR ${snapshotRunRate(inn.runs, inn.overs)})` : ''}
+                </div>
+              </div>
+            ))}
+            <p className="text-xs text-muted">
+              AI prose innings summaries require ball-by-ball innings completion events. Use <strong>Ask the Match</strong> or <strong>Analytics → AI insights</strong> for instant Gemini analysis on this real match.
+            </p>
+          </div>
+        ) : <p className="text-sm text-muted">Summaries appear once an innings is complete.</p>}
       </Card>
     </div>
   )

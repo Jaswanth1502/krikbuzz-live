@@ -38,13 +38,18 @@ public class CricketDataScorecardController {
 
     private final MatchRepository matches;
     private final CricketDataProvider provider;
+    private final CricketDataProperties props;
+    private final CricketDataSyncStateStore stateStore;
     private final StringRedisTemplate redis;
     private final ObjectMapper mapper;
 
     public CricketDataScorecardController(MatchRepository matches, CricketDataProvider provider,
+                                          CricketDataProperties props, CricketDataSyncStateStore stateStore,
                                           StringRedisTemplate redis, ObjectMapper mapper) {
         this.matches = matches;
         this.provider = provider;
+        this.props = props;
+        this.stateStore = stateStore;
         this.redis = redis;
         this.mapper = mapper;
     }
@@ -93,6 +98,7 @@ public class CricketDataScorecardController {
             int noBalls) {
     }
 
+    /** Public read: serves saved/cached scorecard ONLY. Never calls CricketData on visitor page loads. */
     @GetMapping("/scorecard")
     public ScorecardResponse scorecard(@PathVariable long matchId) {
         Match match = matches.findWithTeamsById(matchId)
@@ -116,31 +122,37 @@ public class CricketDataScorecardController {
             log.debug("Redis scorecard cache read skipped: {}", e.getMessage());
         }
 
-        try {
-            JsonNode data = provider.scorecardData(match.getExternalId(), CricketProvider.RequestPriority.MANUAL)
-                    .orElse(null);
-            if (data == null || !data.path("scorecard").isArray() || data.path("scorecard").isEmpty()) {
-                return new ScorecardResponse(false, "CRICKETDATA", text(data, "status"),
-                        text(data, "tossWinner"), text(data, "tossChoice"), text(data, "matchWinner"),
-                        Instant.now(), "Detailed scorecard is not yet available from CricketData for this match.",
-                        List.of());
-            }
+        return new ScorecardResponse(false, "CRICKETDATA", null, null, null, null,
+                null, "Full scorecard has not been synced yet. An admin can refresh it from CricketData.",
+                List.of());
+    }
 
-            ScorecardResponse res = map(data);
-            enrichMatchMetadata(match, res);
-
-            try {
-                Duration ttl = match.getStatus() == MatchStatus.COMPLETED ? COMPLETED_TTL : LIVE_TTL;
-                redis.opsForValue().set(cacheKey, mapper.writeValueAsString(res), ttl);
-            } catch (Exception e) {
-                log.debug("Redis scorecard cache write skipped: {}", e.getMessage());
-            }
-            return res;
-        } catch (CricketDataException e) {
-            log.warn("CricketData scorecard fetch failed for match {}: {} ({})", matchId, e.getMessage(), e.kind());
-            return new ScorecardResponse(false, "CRICKETDATA", null, null, null, null,
-                    null, e.getMessage(), List.of());
+    /** Admin-only fetch &amp; cache. Enforces daily scorecard limit and counts real hit cost (10). */
+    public ScorecardResponse fetchAndCacheByExternalId(String externalId) {
+        Match match = matches.findBySourceAndExternalId(MatchSource.CRICKETDATA, externalId)
+                .orElseThrow(() -> new ResourceNotFoundException("CricketData match", externalId));
+        if (!stateStore.tryReserveScorecardCall(props.scorecardDailyLimit())) {
+            throw new CricketDataException(CricketDataException.Kind.QUOTA_EXHAUSTED,
+                    "Daily scorecard refresh limit (" + props.scorecardDailyLimit() + ") reached");
         }
+        JsonNode data = provider.scorecardData(match.getExternalId(), CricketProvider.RequestPriority.MANUAL)
+                .orElseThrow(() -> new CricketDataException(CricketDataException.Kind.BAD_RESPONSE,
+                        "CricketData returned no scorecard for that match"));
+        if (!data.path("scorecard").isArray() || data.path("scorecard").isEmpty()) {
+            return new ScorecardResponse(false, "CRICKETDATA", text(data, "status"),
+                    text(data, "tossWinner"), text(data, "tossChoice"), text(data, "matchWinner"),
+                    Instant.now(), "Detailed scorecard is not yet available from CricketData for this match.",
+                    List.of());
+        }
+        ScorecardResponse res = map(data);
+        enrichMatchMetadata(match, res);
+        try {
+            Duration ttl = match.getStatus() == MatchStatus.COMPLETED ? COMPLETED_TTL : LIVE_TTL;
+            redis.opsForValue().set(CACHE_PREFIX + match.getExternalId(), mapper.writeValueAsString(res), ttl);
+        } catch (Exception e) {
+            log.debug("Redis scorecard cache write skipped: {}", e.getMessage());
+        }
+        return res;
     }
 
     private void enrichMatchMetadata(Match match, ScorecardResponse res) {

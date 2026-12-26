@@ -17,11 +17,14 @@ public class CricketDataAdminController {
     private final CricketDataProperties props;
     private final ApiUsageService usage;
     private final CricketDataSyncService sync;
+    private final CricketDataScorecardController scorecards;
 
-    public CricketDataAdminController(CricketDataProperties props, ApiUsageService usage, CricketDataSyncService sync) {
+    public CricketDataAdminController(CricketDataProperties props, ApiUsageService usage,
+                                      CricketDataSyncService sync, CricketDataScorecardController scorecards) {
         this.props = props;
         this.usage = usage;
         this.sync = sync;
+        this.scorecards = scorecards;
     }
 
     public record Status(boolean configured, boolean pollingEnabled, String baseUrl, int dailyLimit,
@@ -43,6 +46,12 @@ public class CricketDataAdminController {
     @PostMapping("/matches/{externalId}/sync")
     public ProviderMatchImporter.ImportResult syncMatch(@PathVariable String externalId) {
         return sync.syncMatch(externalId);
+    }
+
+    /** Fetches and caches one match's full scorecard (counts real hit cost against daily limit). */
+    @PostMapping("/matches/{externalId}/scorecard/sync")
+    public CricketDataScorecardController.ScorecardResponse syncScorecard(@PathVariable String externalId) {
+        return scorecards.fetchAndCacheByExternalId(externalId);
     }
 
     @ExceptionHandler(CricketDataException.class)

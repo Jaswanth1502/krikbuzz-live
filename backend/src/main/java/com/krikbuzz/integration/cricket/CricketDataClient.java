@@ -50,6 +50,14 @@ public class CricketDataClient {
      * @param budget the daily request ceiling for this call (automatic polling uses a lower one than admins)
      */
     public Envelope get(String endpoint, Map<String, String> params, int budget) {
+        return get(endpoint, params, budget, 1);
+    }
+
+    /**
+     * Calls {@code GET {baseUrl}/{endpoint}?apikey=…&params} and returns the parsed envelope,
+     * reserving {@code cost} hits against the daily budget (e.g. 10 for {@code match_scorecard}).
+     */
+    public Envelope get(String endpoint, Map<String, String> params, int budget, int cost) {
         if (!props.isConfigured()) {
             throw new CricketDataException(CricketDataException.Kind.NOT_CONFIGURED,
                     "CricketData API key is not configured (set CRICKETDATA_API_KEY)");
@@ -57,7 +65,7 @@ public class CricketDataClient {
         CricketDataException last = null;
         for (int attempt = 0; attempt <= props.maxRetries(); attempt++) {
             if (attempt > 0) sleep(props.retryBackoff().multipliedBy(1L << (attempt - 1)).toMillis());
-            if (!usage.tryReserve(PROVIDER, budget)) {
+            if (!usage.tryReserveCost(PROVIDER, cost, budget)) {
                 throw new CricketDataException(CricketDataException.Kind.QUOTA_EXHAUSTED,
                         "Daily CricketData request budget (" + budget + ") is used up");
             }
@@ -124,7 +132,7 @@ public class CricketDataClient {
         }
         JsonNode info = root.path("info");
         return new Envelope(root.path("data"), intOrNull(info, "hitsToday"), intOrNull(info, "hitsLimit"),
-                intOrNull(info, "totalRows"));
+                intOrNull(info, "totalRows"), intOrNull(info, "hitsUsed"));
     }
 
     private static Integer intOrNull(JsonNode n, String field) {
@@ -141,6 +149,9 @@ public class CricketDataClient {
         }
     }
 
-    public record Envelope(JsonNode data, Integer hitsToday, Integer hitsLimit, Integer totalRows) {
+    public record Envelope(JsonNode data, Integer hitsToday, Integer hitsLimit, Integer totalRows, Integer hitsUsed) {
+        public Envelope(JsonNode data, Integer hitsToday, Integer hitsLimit, Integer totalRows) {
+            this(data, hitsToday, hitsLimit, totalRows, null);
+        }
     }
 }

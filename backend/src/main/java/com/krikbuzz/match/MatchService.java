@@ -3,6 +3,7 @@ package com.krikbuzz.match;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.krikbuzz.common.ConflictException;
 import com.krikbuzz.common.ResourceNotFoundException;
+import com.krikbuzz.match.MatchDtos.CategoryMatchesResponse;
 import com.krikbuzz.match.MatchDtos.MatchRequest;
 import com.krikbuzz.match.MatchDtos.MatchResponse;
 import com.krikbuzz.match.MatchDtos.ScoreSummary;
@@ -11,13 +12,18 @@ import com.krikbuzz.scoring.ScoreSnapshot;
 import com.krikbuzz.team.Team;
 import com.krikbuzz.team.TeamService;
 import com.krikbuzz.tournament.TournamentService;
+import jakarta.persistence.criteria.Expression;
 import jakarta.persistence.criteria.JoinType;
+import jakarta.persistence.criteria.Order;
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -27,6 +33,14 @@ import java.util.stream.Collectors;
 @Service
 @Transactional(readOnly = true)
 public class MatchService {
+
+    public static final List<MatchCategory> CATEGORY_ORDER = List.of(
+            MatchCategory.INTERNATIONAL,
+            MatchCategory.LEAGUES,
+            MatchCategory.DOMESTIC,
+            MatchCategory.WOMEN,
+            MatchCategory.OTHER
+    );
 
     private final MatchRepository matches;
     private final MatchStateRepository states;
@@ -44,11 +58,53 @@ public class MatchService {
     }
 
     public Page<MatchResponse> list(Set<MatchStatus> statuses, MatchSource source, Pageable pageable) {
-        return list(statuses, source, null, null, pageable);
+        return list(statuses, source, null, null, null, false, pageable);
     }
 
     public Page<MatchResponse> list(Set<MatchStatus> statuses, MatchSource source,
                                     Set<MatchFormat> formats, String q, Pageable pageable) {
+        return list(statuses, source, formats, null, q, false, pageable);
+    }
+
+    public Page<MatchResponse> list(Set<MatchStatus> statuses, MatchSource source,
+                                    Set<MatchFormat> formats, Set<MatchCategory> categories,
+                                    String q, boolean liveFirst, Pageable pageable) {
+        Specification<Match> spec = buildSpec(statuses, source, formats, categories, q);
+        Pageable effectivePageable = pageable;
+        if (liveFirst) {
+            spec = spec.and(liveFirstOrder());
+            effectivePageable = PageRequest.of(pageable.getPageNumber(), pageable.getPageSize());
+        }
+        Page<Match> page = matches.findAll(spec, effectivePageable);
+        Map<Long, MatchScoreState> stateMap = loadStates(page.getContent().stream().map(Match::getId).toList());
+        return page.map(m -> toResponse(m, stateMap.get(m.getId())));
+    }
+
+    public List<CategoryMatchesResponse> listByCategory(Set<MatchStatus> statuses, MatchSource source,
+                                                        Set<MatchFormat> formats, String q, int perCategory) {
+        int clamped = Math.max(0, Math.min(12, perCategory));
+        List<CategoryMatchesResponse> out = new ArrayList<>(CATEGORY_ORDER.size());
+        for (MatchCategory category : CATEGORY_ORDER) {
+            Specification<Match> spec = buildSpec(statuses, source, formats, Set.of(category), q);
+            long total = matches.count(spec);
+            if (clamped == 0 || total == 0) {
+                out.add(new CategoryMatchesResponse(category, total, List.of()));
+                continue;
+            }
+            Specification<Match> ordered = spec.and(liveFirstOrder());
+            Page<Match> page = matches.findAll(ordered, PageRequest.of(0, clamped));
+            Map<Long, MatchScoreState> stateMap = loadStates(page.getContent().stream().map(Match::getId).toList());
+            List<MatchResponse> items = page.getContent().stream()
+                    .map(m -> toResponse(m, stateMap.get(m.getId())))
+                    .toList();
+            out.add(new CategoryMatchesResponse(category, total, items));
+        }
+        return out;
+    }
+
+    private Specification<Match> buildSpec(Set<MatchStatus> statuses, MatchSource source,
+                                           Set<MatchFormat> formats, Set<MatchCategory> categories,
+                                           String q) {
         Specification<Match> spec = (root, query, cb) -> cb.conjunction();
         if (statuses != null && !statuses.isEmpty()) {
             spec = spec.and((root, query, cb) -> root.get("status").in(statuses));
@@ -58,6 +114,9 @@ public class MatchService {
         }
         if (formats != null && !formats.isEmpty()) {
             spec = spec.and((root, query, cb) -> root.get("format").in(formats));
+        }
+        if (categories != null && !categories.isEmpty()) {
+            spec = spec.and((root, query, cb) -> root.get("category").in(categories));
         }
         if (q != null && !q.isBlank()) {
             String pattern = "%" + q.trim().toLowerCase(Locale.ROOT) + "%";
@@ -72,9 +131,49 @@ public class MatchService {
                         cb.like(cb.lower(tr.get("name")), pattern));
             });
         }
-        Page<Match> page = matches.findAll(spec, pageable);
-        Map<Long, MatchScoreState> stateMap = loadStates(page.getContent().stream().map(Match::getId).toList());
-        return page.map(m -> toResponse(m, stateMap.get(m.getId())));
+        return spec;
+    }
+
+    /**
+     * Orders LIVE/PAUSED/INNINGS_BREAK first (0), SCHEDULED next (1, soonest first),
+     * COMPLETED/ABANDONED last (2, newest first), with {@code id} ascending as tie-breaker.
+     * Skipped on count queries.
+     */
+    private static Specification<Match> liveFirstOrder() {
+        return (root, query, cb) -> {
+            Class<?> rt = query.getResultType();
+            if (rt == Long.class || rt == long.class) {
+                return cb.conjunction();
+            }
+            var status = root.get("status");
+            Expression<Integer> statusRank = cb.<Integer>selectCase()
+                    .when(status.in(MatchStatus.LIVE, MatchStatus.PAUSED, MatchStatus.INNINGS_BREAK), 0)
+                    .when(cb.equal(status, MatchStatus.SCHEDULED), 1)
+                    .otherwise(2);
+
+            var scheduledStart = root.<Instant>get("scheduledStart");
+            Expression<Integer> nullStartRank = cb.<Integer>selectCase()
+                    .when(cb.isNull(scheduledStart), 1)
+                    .otherwise(0);
+
+            Expression<Instant> scheduledAsc = cb.<Instant>selectCase()
+                    .when(cb.equal(status, MatchStatus.SCHEDULED), scheduledStart)
+                    .otherwise(cb.nullLiteral(Instant.class));
+
+            Expression<Instant> otherDesc = cb.<Instant>selectCase()
+                    .when(cb.notEqual(status, MatchStatus.SCHEDULED), scheduledStart)
+                    .otherwise(cb.nullLiteral(Instant.class));
+
+            List<Order> orders = List.of(
+                    cb.asc(statusRank),
+                    cb.asc(nullStartRank),
+                    cb.asc(scheduledAsc),
+                    cb.desc(otherDesc),
+                    cb.asc(root.get("id"))
+            );
+            query.orderBy(orders);
+            return cb.conjunction();
+        };
     }
 
     public MatchResponse get(long id) {
@@ -113,7 +212,7 @@ public class MatchService {
             List<ScoreSummary> lines = snap.lines() == null ? List.of() : snap.lines().stream()
                     .map(l -> new ScoreSummary(l.inning(), null, l.runs(), l.wickets(), l.overs()))
                     .toList();
-            return MatchResponse.from(m, snap.statusText(), lines);
+            return MatchResponse.from(m, snap.statusText(), lines, snap.capturedAt());
         }
         return MatchResponse.from(m);
     }

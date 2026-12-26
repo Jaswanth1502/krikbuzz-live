@@ -54,6 +54,10 @@ public class Match extends AuditableEntity {
     @Column(name = "status", nullable = false, length = 20)
     private MatchStatus status = MatchStatus.SCHEDULED;
 
+    @Enumerated(EnumType.STRING)
+    @Column(name = "category", nullable = false, length = 20)
+    private MatchCategory category = MatchCategory.OTHER;
+
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "toss_winner_team_id")
     private Team tossWinner;
@@ -154,6 +158,14 @@ public class Match extends AuditableEntity {
 
     public void setStatus(MatchStatus status) {
         this.status = status;
+    }
+
+    public MatchCategory getCategory() {
+        return category;
+    }
+
+    public void setCategory(MatchCategory category) {
+        this.category = category;
     }
 
     public Team getTossWinner() {

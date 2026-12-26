@@ -72,9 +72,49 @@ public class CricketDataProvider implements CricketProvider {
         return Optional.of(m);
     }
 
-    /** {@code GET /match_scorecard?id=} (raw data node). Cached externally by the scorecard controller in Redis. */
+    /** {@code GET /series?offset=&search=}. */
+    public SeriesPage searchSeries(String search, int offset, RequestPriority priority) {
+        var env = client.get("series", Map.of("search", search, "offset", String.valueOf(offset)), budget(priority));
+        List<SeriesSelector.SeriesSummary> list = new ArrayList<>();
+        java.time.LocalDate today = java.time.LocalDate.now(java.time.ZoneOffset.UTC);
+        env.data().forEach(n -> {
+            String id = n.path("id").asText(null);
+            String name = n.path("name").asText(null);
+            if (id != null && !id.isBlank() && name != null && !name.isBlank()) {
+                list.add(SeriesSelector.summary(
+                        id, name,
+                        n.path("startDate").isNull() ? null : n.path("startDate").asText(null),
+                        n.path("endDate").isNull() ? null : n.path("endDate").asText(null),
+                        today));
+            }
+        });
+        int totalRows = env.totalRows() != null ? env.totalRows() : list.size();
+        return new SeriesPage(List.copyOf(list), totalRows);
+    }
+
+    public record SeriesPage(List<SeriesSelector.SeriesSummary> series, int totalRows) {
+    }
+
+    /** {@code GET /series_info?id=}. Uses {@code data.matchList}. */
+    public List<ProviderMatch> seriesInfo(String seriesId, String fallbackSeriesName, RequestPriority priority) {
+        JsonNode data = client.get("series_info", Map.of("id", seriesId), budget(priority)).data();
+        JsonNode matchList = data == null ? null : data.path("matchList");
+        if (matchList == null || !matchList.isArray()) return List.of();
+        List<ProviderMatch> out = new ArrayList<>();
+        matchList.forEach(m -> out.add(normalizer.normalize(m, seriesId, fallbackSeriesName)));
+        return List.copyOf(out);
+    }
+
+    /** {@code GET /cricScore}: single short list of live, upcoming, and finished matches with scores. */
+    public List<CricScoreParser.CricScoreEntry> cricScore(RequestPriority priority) {
+        JsonNode data = client.get("cricScore", Map.of(), budget(priority)).data();
+        return CricScoreParser.parseAll(data);
+    }
+
+    /** {@code GET /match_scorecard?id=} (raw data node). Reserves real hit cost ({@code props.scorecardCost()}). */
     public Optional<JsonNode> scorecardData(String externalId, RequestPriority priority) {
-        JsonNode data = client.get("match_scorecard", Map.of("id", externalId), budget(priority)).data();
+        JsonNode data = client.get("match_scorecard", Map.of("id", externalId),
+                budget(priority), Math.max(1, props.scorecardCost())).data();
         if (data == null || data.isMissingNode() || data.isNull() || data.isEmpty()) return Optional.empty();
         return Optional.of(data);
     }

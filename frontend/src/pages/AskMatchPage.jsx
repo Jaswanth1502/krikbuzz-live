@@ -30,7 +30,7 @@ export default function AskMatchPage() {
     setLog((l) => [...l, { role: 'you', text }])
     try {
       const a = await aiApi.ask(match.id, text)
-      setLog((l) => [...l, { role: 'ai', text: a.answer, meta: `Based on match data up to event ${a.contextSequence}${a.simulated ? ' · simulated match' : ''} · ${a.model}` }])
+      setLog((l) => [...l, { role: 'ai', text: a.answer, meta: a.simulated ? 'Simulated demo match' : null }])
     } catch (e) {
       setLog((l) => [...l, { role: 'error', text: errorMessage(e) }])
     } finally {

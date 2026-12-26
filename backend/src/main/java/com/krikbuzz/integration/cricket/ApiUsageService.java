@@ -23,8 +23,22 @@ public class ApiUsageService {
     /** Commits on its own so a reservation counts even if the caller later rolls back. */
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public boolean tryReserve(String provider, int limit) {
-        if (limit <= 0) return false;
-        return repository.tryReserve(provider, today(), limit) != null;
+        return tryReserveCost(provider, 1, limit);
+    }
+
+    /** Reserves {@code cost} hits atomically (e.g. 10 for match_scorecard). */
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public boolean tryReserveCost(String provider, int cost, int limit) {
+        if (limit <= 0 || cost <= 0 || cost > limit) return false;
+        return repository.tryReserveCost(provider, today(), cost, limit) != null;
+    }
+
+    /** Remaining budget for today, taking the higher of our counter and the provider's hitsToday. */
+    @Transactional(readOnly = true)
+    public int remaining(String provider, int budget) {
+        UsageSnapshot s = today(provider);
+        int used = Math.max(s.requestsMade(), s.providerHitsToday() != null ? s.providerHitsToday() : 0);
+        return Math.max(0, budget - used);
     }
 
     /** Records the provider's own counters (info.hitsToday / info.hitsLimit) when it reports them. */

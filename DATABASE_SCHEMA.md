@@ -11,6 +11,7 @@ PostgreSQL 16, owned by Flyway (`backend/src/main/resources/db/migration`). Hibe
 | V2 | `V2__simulator.sql` | `simulator_configs`; adds `BATTER_IN` to `match_events.event_type` |
 | V3 | `V3__ai_commentary_context.sql` | `ai_commentary.innings_number`, `event_sequence` (unique per moment / innings summary); `ai_conversations.context_sequence` |
 | V4 | `V4__match_video.sql` | `match_video_streams` (one licensed stream link per match) |
+| V5 | `V5__match_category.sql` | `matches.category` (`INTERNATIONAL`, `LEAGUES`, `DOMESTIC`, `WOMEN`, `OTHER`; default `OTHER`) with CHECK constraint and index |
 
 ## Tables
 
@@ -21,7 +22,7 @@ PostgreSQL 16, owned by Flyway (`backend/src/main/resources/db/migration`). Hibe
 | `tournaments` | Tournament (tournament) | unique (external_source, external_id); end ≥ start |
 | `teams` | Team (team) | unique (external_source, external_id); index `lower(name)` |
 | `players` | Player (player) | FK team (set null); unique external id; index team, `lower(full_name)` |
-| `matches` | Match (match) | source ∈ SIMULATED, CRICKETDATA; unique (source, external_id); home ≠ away; CRICKETDATA requires external_id; optimistic `version`; indexes status, scheduled_start, tournament |
+| `matches` | Match (match) | source ∈ SIMULATED, CRICKETDATA; category ∈ INTERNATIONAL, LEAGUES, DOMESTIC, WOMEN, OTHER; unique (source, external_id); home ≠ away; CRICKETDATA requires external_id; optimistic `version`; indexes status, scheduled_start, tournament, category |
 | `innings` | Innings (innings) | FK match (cascade); unique (match_id, innings_number 1–4); wickets 0–10 |
 | `match_events` | MatchEvent (match) | append-only canonical log; unique (match_id, sequence) for ordering/replay; unique (match_id, source, external_event_id) for dedupe; `payload` JSONB |
 | `deliveries` | Delivery (delivery) | FK innings, unique FK match_event; `is_wicket ⇔ wicket_type`; index (innings, over, ball), batter, bowler |

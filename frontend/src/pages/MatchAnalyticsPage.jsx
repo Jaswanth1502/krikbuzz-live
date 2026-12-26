@@ -6,7 +6,7 @@ import useWinProbability from '../hooks/useWinProbability.js'
 import { aiApi, matchApi } from '../services/api.js'
 import { errorMessage } from '../services/apiClient.js'
 import { useAuthStore } from '../store/authStore.js'
-import { deliveriesFromEvents, deliveryRuns, oversToBalls, snapshotRunRate } from '../utils/cricket.js'
+import { deliveriesFromEvents, deliveryRuns, oversToBalls, resolveSnapshotLines, snapshotRunRate } from '../utils/cricket.js'
 import { useChartColors } from '../utils/chartColors.js'
 
 const tooltipStyle = { background: '#1b211e', border: '1px solid #262e2a', borderRadius: 8, color: '#fff' }
@@ -48,7 +48,9 @@ function ProviderScorecardAnalytics({ match, state, colors, user, insight, getIn
     return () => { cancelled = true }
   }, [match.id, match.status])
 
-  const innings = sc.data?.available ? sc.data.innings ?? [] : []
+  const innings = sc.data?.available
+    ? resolveSnapshotLines(match, sc.data.innings ?? []).map((inn) => ({ ...inn, inning: inn.displayLabel }))
+    : []
   const snapLines = state?.snapshot?.lines ?? []
 
   if (sc.loading) return <Loading />
@@ -71,17 +73,18 @@ function ProviderScorecardAnalytics({ match, state, colors, user, insight, getIn
     )
   }
 
-  // Fallback to snapshot lines only if detailed scorecard unavailable
+  // Fallback to snapshot lines only if detailed scorecard unavailable — keep the exact same 4-card layout
   if (!innings.length) {
-    const snapChart = snapLines.map((l) => ({
-      inning: l.inning.replace(/ Inning \d+$/i, ''),
+    const cleanLines = resolveSnapshotLines(match, snapLines)
+    const snapChart = cleanLines.map((l) => ({
+      inning: l.displayLabel.replace(/ Inning \d+$/i, ''),
       runs: l.runs,
       runRate: oversToBalls(l.overs) > 0 ? Number(((l.runs * 6) / oversToBalls(l.overs)).toFixed(2)) : 0,
     }))
     return (
       <div className="space-y-4">
         <div className="grid gap-4 lg:grid-cols-2">
-          <Card title="Innings runs comparison">
+          <Card title="Worm: cumulative runs">
             <div className="h-64">
               <ResponsiveContainer>
                 <BarChart data={snapChart} margin={{ top: 8, right: 16, bottom: 4, left: -8 }}>
@@ -89,12 +92,13 @@ function ProviderScorecardAnalytics({ match, state, colors, user, insight, getIn
                   <XAxis dataKey="inning" stroke={colors.axis} tick={{ fontSize: 12 }} />
                   <YAxis stroke={colors.axis} tick={{ fontSize: 12 }} />
                   <Tooltip contentStyle={tooltipStyle} />
-                  <Bar dataKey="runs" name="Runs" fill={colors.home} radius={[4, 4, 0, 0]} isAnimationActive={false} />
+                  <Bar dataKey="runs" name="Total runs" fill={colors.home} radius={[4, 4, 0, 0]} isAnimationActive={false} />
                 </BarChart>
               </ResponsiveContainer>
             </div>
+            <p className="mt-2 text-xs text-faint">Over-by-over Worm curve needs ball-by-ball deliveries; showing total runs from the latest score snapshot.</p>
           </Card>
-          <Card title="Run rate comparison">
+          <Card title="Manhattan: runs per over">
             <div className="h-64">
               <ResponsiveContainer>
                 <BarChart data={snapChart} margin={{ top: 8, right: 16, bottom: 4, left: -8 }}>
@@ -102,12 +106,18 @@ function ProviderScorecardAnalytics({ match, state, colors, user, insight, getIn
                   <XAxis dataKey="inning" stroke={colors.axis} tick={{ fontSize: 12 }} />
                   <YAxis stroke={colors.axis} tick={{ fontSize: 12 }} />
                   <Tooltip contentStyle={tooltipStyle} />
-                  <Bar dataKey="runRate" name="Run Rate" fill={colors.away} radius={[4, 4, 0, 0]} isAnimationActive={false} />
+                  <Bar dataKey="runRate" name="Run rate (per over)" fill={colors.away} radius={[4, 4, 0, 0]} isAnimationActive={false} />
                 </BarChart>
               </ResponsiveContainer>
             </div>
+            <p className="mt-2 text-xs text-faint">Per-over bars need ball-by-ball deliveries; showing average run rate per over from the latest snapshot.</p>
           </Card>
         </div>
+        <Card title={`Win probability: ${match.homeTeam.shortName}`}>
+          <p className="text-sm text-muted">
+            ML win probability requires ball-by-ball delivery data (20-over matches). {sc.data?.note ? `${sc.data.note}.` : 'CricketData provides score snapshots only on this plan.'}
+          </p>
+        </Card>
         <Card title="AI insights" action={user && <Button variant="ghost" onClick={getInsight} disabled={insight.loading}>{insight.loading ? 'Thinking…' : 'Get insights'}</Button>}>
           {!user && <p className="text-sm text-muted">Log in to request Gemini AI insights.</p>}
           {insight.error && <ErrorState message={insight.error} />}

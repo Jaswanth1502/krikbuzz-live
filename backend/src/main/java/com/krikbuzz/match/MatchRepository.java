@@ -12,6 +12,10 @@ public interface MatchRepository extends JpaRepository<Match, Long>, JpaSpecific
 
     List<Match> findByStatusIn(Collection<MatchStatus> statuses);
 
+    @EntityGraph(attributePaths = {"homeTeam", "awayTeam", "tournament"})
+    List<Match> findBySource(MatchSource source);
+
+    @EntityGraph(attributePaths = {"homeTeam", "awayTeam", "tournament"})
     Optional<Match> findBySourceAndExternalId(MatchSource source, String externalId);
 
     boolean existsByHomeTeamIdOrAwayTeamId(Long homeTeamId, Long awayTeamId);

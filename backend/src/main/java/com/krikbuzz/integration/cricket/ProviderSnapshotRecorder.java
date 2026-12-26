@@ -4,6 +4,7 @@ import com.krikbuzz.match.Match;
 import com.krikbuzz.match.MatchEventStore;
 import com.krikbuzz.match.MatchRepository;
 import com.krikbuzz.match.MatchSource;
+import com.krikbuzz.scoring.MatchScoreState;
 import com.krikbuzz.scoring.ScoreSnapshot;
 import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
@@ -18,6 +19,7 @@ import java.util.List;
 /**
  * Turns imported provider snapshots into SCORE_SNAPSHOT match events (same transaction as the import).
  * The external event id is a hash of the score content, so polling an unchanged score stores nothing new.
+ * If an incoming snapshot has no score lines, any existing stored score lines are preserved.
  */
 @Component
 public class ProviderSnapshotRecorder {
@@ -39,6 +41,12 @@ public class ProviderSnapshotRecorder {
         Match match = matches.findById(e.matchId()).orElseThrow();
         List<ScoreSnapshot.Line> lines = pm.scores().stream()
                 .map(s -> new ScoreSnapshot.Line(s.inning(), s.runs(), s.wickets(), s.overs())).toList();
+        if (lines.isEmpty()) {
+            MatchScoreState existing = store.currentState(e.matchId());
+            if (existing != null && existing.snapshot != null && !existing.snapshot.lines().isEmpty()) {
+                lines = existing.snapshot.lines();
+            }
+        }
         ScoreSnapshot snapshot = new ScoreSnapshot(pm.provider(), pm.statusText(), lines, clock.instant());
         store.appendSnapshot(match, MatchSource.valueOf(pm.provider()), snapshot, contentId(pm.statusText(), lines));
     }

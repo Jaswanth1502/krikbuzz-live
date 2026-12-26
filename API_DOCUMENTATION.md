@@ -41,13 +41,14 @@ Reads are public. Writes need an ADMIN token. Lists are paged: `?page=0&size=20&
 | POST / PUT / DELETE | `/api/v1/players[/{id}]` | `{fullName, teamId?, role? (BATTER, BOWLER, ALL_ROUNDER, WICKET_KEEPER), battingStyle?, bowlingStyle?, country?, dateOfBirth?}` |
 | GET | `/api/v1/tournaments` · `/{id}` | `{id, name, format, startDate, endDate}` |
 | POST / PUT | `/api/v1/tournaments[/{id}]` | `{name, format, startDate?, endDate?}` |
-| GET | `/api/v1/matches?status=LIVE&status=PAUSED&format=T20&source=SIMULATED&q=India` | `MatchResponse` page (supports multi-`status`, multi-`format`, `source`, and `q` search on team/venue/tournament) |
+| GET | `/api/v1/matches?status=LIVE&status=PAUSED&format=T20&category=LEAGUES&source=SIMULATED&q=India&liveFirst=true` | `MatchResponse` page (supports multi-`status`, multi-`format`, multi-`category`, `source`, `q` search on team/venue/tournament, and `liveFirst=true` ordering: LIVE/PAUSED/INNINGS_BREAK → SCHEDULED soonest-first → COMPLETED/ABANDONED newest-first, `id` tie-breaker) |
+| GET | `/api/v1/matches/by-category?perCategory=6` | Returns all five categories in order (`INTERNATIONAL`, `LEAGUES`, `DOMESTIC`, `WOMEN`, `OTHER`), each `{category, total, matches[]}` using the same `status`, `source`, `format`, `q` filters. `perCategory` is clamped to `0..12` (`0` returns totals only) |
 | GET | `/api/v1/matches/{id}` | `MatchResponse` |
 | GET | `/api/v1/matches/{id}/scorecard` | Full batting & bowling scorecard from CricketData `match_scorecard` (Redis-cached: 24h completed, 2m live). Returns `{available, source, statusText, tossWinner, tossChoice, matchWinner, updatedAt, note, innings[]}` |
 | POST | `/api/v1/matches` | creates a SIMULATED match: `{homeTeamId, awayTeamId, format, oversPerInnings?, venue?, scheduledStart?, tournamentId?}` |
 | PUT / DELETE | `/api/v1/matches/{id}` | SIMULATED + SCHEDULED only, else 409 |
 
-`MatchResponse`: `{id, source, externalId, tournament{id,name}, homeTeam, awayTeam, format, oversPerInnings, venue, scheduledStart, status, tossWinnerTeamId, tossDecision, winnerTeamId, resultText, statusText, scores[{label, teamId, runs, wickets, overs}], createdAt}`
+`MatchResponse`: `{id, source, externalId, tournament{id,name}, homeTeam, awayTeam, format, oversPerInnings, venue, scheduledStart, status, category, tossWinnerTeamId, tossDecision, winnerTeamId, resultText, statusText, scores[{label, teamId, runs, wickets, overs}], createdAt}`
 
 Overs rules: T20 = 20, ODI = 50, TEST = none, CUSTOM = 1–50 (required).
 
@@ -172,10 +173,10 @@ Backend: `GET /api/v1/matches/{id}/win-probability` (public) → `{available, no
 |---|---|---|
 | GET | `/api/v1/admin/integrations/cricketdata` | `{configured, pollingEnabled, baseUrl, dailyLimit, automaticBudget, usageToday{date, requestsMade, providerHitsToday, providerHitsLimit}}` |
 | POST | `/api/v1/admin/integrations/cricketdata/matches/{externalId}/sync` | one `match_info` call for that provider match id (adds toss and winner) → `{received, created, updated, skipped}` · same errors as below |
-| POST | `/api/v1/admin/integrations/cricketdata/sync` | fetch `/currentMatches` now → `{received, created, updated, skipped}` · 503 not configured · 429 budget used · 502 provider error |
+| POST | `/api/v1/admin/integrations/cricketdata/sync` | runs daily `/series` + `/series_info` discovery/import (if due, every 24h), `/currentMatches?offset=0` (if due, every 6h), and `/cricScore` score/status refresh → `{received, created, updated, skipped}` · 503 not configured · 429 budget used · 502 provider error |
 
 ## External: CricketData
 
-Base `https://api.cricapi.com/v1`, key as `apikey` query parameter. Used: `GET /currentMatches?offset=0`, `GET /match_info?id=`.
+Base `https://api.cricapi.com/v1`, key as `apikey` query parameter. Used: `GET /series?search=&offset=`, `GET /series_info?id=`, `GET /cricScore`, `GET /currentMatches?offset=0`, `GET /match_info?id=`, `GET /match_scorecard?id=` (Redis-cached).
 Envelope `{status, reason?, data, info{hitsToday, hitsLimit, …}}`. Free plan: 100 hits/day.
 Sources and confidence: docs/STAGE0_REPORT.md §5.

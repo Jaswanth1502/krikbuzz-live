@@ -64,6 +64,7 @@ class CricketDataIntegrationTest {
     @Autowired CricketDataClient client;
     @Autowired CricketDataProvider provider;
     @Autowired CricketDataSyncService sync;
+    @Autowired CricketDataSyncStateStore stateStore;
     @Autowired ApiUsageService usage;
     @Autowired MatchRepository matches;
     @Autowired com.krikbuzz.match.MatchEventStore store;
@@ -76,6 +77,7 @@ class CricketDataIntegrationTest {
     void reset() {
         STUB.reset();
         provider.clearCache();
+        stateStore.reset();
         jdbc.update("DELETE FROM api_usage");
         jdbc.update("DELETE FROM matches WHERE source = 'CRICKETDATA'");
         jdbc.update("DELETE FROM teams WHERE external_source = 'CRICKETDATA'");
@@ -202,12 +204,15 @@ class CricketDataIntegrationTest {
 
     @Test
     void importIsIdempotentAndMapsExternalIds() throws Exception {
+        stateStore.markSeriesDiscoveryDone(java.util.List.of(), java.time.Duration.ofHours(24));
         STUB.enqueue(200, fixture());
         STUB.enqueue(200, "{\"status\":\"success\",\"data\":[]}");
         var first = sync.syncCurrentMatches(CricketProvider.RequestPriority.MANUAL);
         assertThat(first.created()).isEqualTo(2);
 
         provider.clearCache();
+        stateStore.reset();
+        stateStore.markSeriesDiscoveryDone(java.util.List.of(), java.time.Duration.ofHours(24));
         STUB.enqueue(200, fixture());
         STUB.enqueue(200, "{\"status\":\"success\",\"data\":[]}");
         var second = sync.syncCurrentMatches(CricketProvider.RequestPriority.MANUAL);
@@ -232,6 +237,8 @@ class CricketDataIntegrationTest {
 
         // a changed score produces exactly one new snapshot and updates the state
         provider.clearCache();
+        stateStore.reset();
+        stateStore.markSeriesDiscoveryDone(java.util.List.of(), java.time.Duration.ofHours(24));
         STUB.enqueue(200, fixture().replace("\"r\": 141, \"w\": 3, \"o\": 15", "\"r\": 150, \"w\": 3, \"o\": 16"));
         STUB.enqueue(200, "{\"status\":\"success\",\"data\":[]}");
         sync.syncCurrentMatches(CricketProvider.RequestPriority.MANUAL);
@@ -241,6 +248,107 @@ class CricketDataIntegrationTest {
         assertThat(state.snapshot.lines().get(1).runs()).isEqualTo(150);
         assertThat(state.snapshot.provider()).isEqualTo("CRICKETDATA");
         assertThat(state.innings).isEmpty(); // real data never mixed into ball-by-ball innings
+
+        // an incoming empty score with a status text keeps the existing stored score lines
+        STUB.enqueue(200, "{\"status\":\"success\",\"data\":[{\"id\":\"11111111-aaaa-4bbb-8ccc-000000000001\",\"t1\":\"Test Alpha [TA]\",\"t2\":\"Test Beta [TB]\",\"t1s\":\"\",\"t2s\":\"\",\"ms\":\"live\",\"status\":\"Rain delay\"}]}");
+        sync.refreshScoresFromCricScore(CricketProvider.RequestPriority.MANUAL);
+        var preserved = store.currentState(live.getId());
+        assertThat(preserved.snapshot.lines()).hasSize(2);
+        assertThat(preserved.snapshot.lines().get(1).runs()).isEqualTo(150);
+        assertThat(preserved.snapshot.statusText()).isEqualTo("Rain delay");
+    }
+
+    @Test
+    void failingSeriesDoesNotStopOthersAndDiscoveryIsCachedAcrossRuns() {
+        String today = java.time.LocalDate.now(java.time.ZoneOffset.UTC).toString();
+        String seriesJson = "{\"status\":\"success\",\"info\":{\"totalRows\":2},\"data\":[" +
+                "{\"id\":\"ser-bad\",\"name\":\"India tour of Bad, 2026\",\"startDate\":\"" + today + "\",\"endDate\":\"" + today + "\"}," +
+                "{\"id\":\"ser-ok\",\"name\":\"England tour of South Africa, 2026\",\"startDate\":\"" + today + "\",\"endDate\":\"" + today + "\"}" +
+                "]}";
+        String okInfo = "{\"status\":\"success\",\"data\":{\"info\":{},\"matchList\":[{" +
+                "\"id\":\"ser-match-1\",\"name\":\"South Africa vs England, 2nd Test, England tour of South Africa, 2026\"," +
+                "\"matchType\":\"test\",\"status\":\"Day 1\",\"venue\":\"Cape Town\",\"dateTimeGMT\":\"" + today + "T08:00:00\"," +
+                "\"teams\":[\"South Africa\",\"England\"],\"matchStarted\":true,\"matchEnded\":false}]}}";
+        // Enqueue responses for each configured search (8 searches -> first returns 2 series, others empty)
+        STUB.enqueue(200, seriesJson);
+        for (int i = 0; i < 7; i++) STUB.enqueue(200, "{\"status\":\"success\",\"info\":{\"totalRows\":0},\"data\":[]}");
+        // First series fails (500 x 3 retries), second series succeeds
+        STUB.enqueue(500, "{}");
+        STUB.enqueue(500, "{}");
+        STUB.enqueue(500, "{}");
+        STUB.enqueue(200, okInfo);
+
+        var r = sync.discoverAndImportSeries(CricketProvider.RequestPriority.MANUAL);
+        assertThat(r.created()).isEqualTo(1);
+        assertThat(matches.findBySourceAndExternalId(MatchSource.CRICKETDATA, "ser-match-1")).isPresent();
+        int requestsAfterFirst = STUB.requests().size();
+        // Second syncCurrentMatches sees discovery is already done -> does NOT repeat /series or /series_info
+        // And because match ser-match-1 is LIVE, it fetches /currentMatches and /cricScore (2 requests)
+        STUB.enqueue(200, "{\"status\":\"success\",\"data\":[]}"); // currentMatches
+        STUB.enqueue(200, "{\"status\":\"success\",\"data\":[]}"); // cricScore
+        sync.syncCurrentMatches(CricketProvider.RequestPriority.MANUAL);
+        assertThat(STUB.requests()).hasSize(requestsAfterFirst + 2);
+    }
+
+    @Test
+    void automaticSyncSkipsCricScoreWhenNothingIsLiveOrImminent() {
+        stateStore.markSeriesDiscoveryDone(java.util.List.of(), java.time.Duration.ofHours(24));
+        stateStore.markCurrentMatchesDone(java.time.Duration.ofHours(6));
+        assertThat(sync.hasLiveOrImminentMatch()).isFalse();
+
+        sync.syncCurrentMatches(CricketProvider.RequestPriority.AUTOMATIC);
+        assertThat(STUB.requests()).isEmpty();
+    }
+
+    @Test
+    void throttlesIntervalWhenBudgetRunsLowAndReservesTenHits() {
+        // Default: dailyLimit=100, dailyReserve=10 -> automaticBudget=90, pollInterval=10m
+        assertThat(sync.effectiveScoreInterval()).isEqualTo(java.time.Duration.ofMinutes(10));
+
+        // Use 50 hits -> 40 remaining (44% of 90) -> 2x = 20m
+        assertThat(usage.tryReserveCost(CricketDataClient.PROVIDER, 50, 90)).isTrue();
+        assertThat(sync.effectiveScoreInterval()).isEqualTo(java.time.Duration.ofMinutes(20));
+
+        // Use 25 more (75 total) -> 15 remaining (16% of 90) -> 4x = 40m
+        assertThat(usage.tryReserveCost(CricketDataClient.PROVIDER, 25, 90)).isTrue();
+        assertThat(sync.effectiveScoreInterval()).isEqualTo(java.time.Duration.ofMinutes(40));
+
+        // Use 15 more (90 total) -> 0 remaining -> null (keeps 10-call reserve intact)
+        assertThat(usage.tryReserveCost(CricketDataClient.PROVIDER, 15, 90)).isTrue();
+        assertThat(sync.effectiveScoreInterval()).isNull();
+    }
+
+    @Test
+    void publicScorecardNeverCallsProviderAndAdminSyncChargesRealCost() throws Exception {
+        STUB.enqueue(200, recorded());
+        String admin = testUsers.bearer(Role.ADMIN);
+        mvc.perform(post("/api/v1/admin/integrations/cricketdata/matches/" + RECORDED_ID + "/sync")
+                        .header("Authorization", admin))
+                .andExpect(status().isOk());
+        Match m = matches.findBySourceAndExternalId(MatchSource.CRICKETDATA, RECORDED_ID).orElseThrow();
+        int requestsBefore = STUB.requests().size();
+
+        // Visitor GET /scorecard must NEVER call CricketData
+        mvc.perform(get("/api/v1/matches/" + m.getId() + "/scorecard"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.available").value(false));
+        assertThat(STUB.requests()).hasSize(requestsBefore);
+
+        // Admin scorecard sync reserves real hit cost (10)
+        int usedBefore = usage.today(CricketDataClient.PROVIDER).requestsMade();
+        STUB.enqueue(200, "{\"status\":\"success\",\"data\":{\"id\":\"" + RECORDED_ID + "\",\"status\":\"Done\",\"scorecard\":[{\"inning\":\"Kerala Inning 1\",\"batting\":[{\"batsman\":{\"name\":\"A\"},\"r\":10,\"b\":8,\"4s\":1,\"6s\":0,\"sr\":125,\"dismissal-text\":\"not out\"}],\"bowling\":[]}]}}");
+        mvc.perform(post("/api/v1/admin/integrations/cricketdata/matches/" + RECORDED_ID + "/scorecard/sync")
+                        .header("Authorization", admin))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.available").value(true));
+        assertThat(usage.today(CricketDataClient.PROVIDER).requestsMade()).isEqualTo(usedBefore + 10);
+
+        // Visitor GET now serves the cached scorecard with zero provider calls
+        int requestsAfter = STUB.requests().size();
+        mvc.perform(get("/api/v1/matches/" + m.getId() + "/scorecard"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.available").value(true));
+        assertThat(STUB.requests()).hasSize(requestsAfter);
     }
 
     private int snapshotCount(long matchId) {
@@ -256,6 +364,7 @@ class CricketDataIntegrationTest {
                 .andExpect(jsonPath("$.configured").value(true))
                 .andExpect(jsonPath("$.dailyLimit").value(100))
                 .andExpect(jsonPath("$.automaticBudget").value(90));
+        stateStore.markSeriesDiscoveryDone(java.util.List.of(), java.time.Duration.ofHours(24));
         STUB.enqueue(200, fixture());
         STUB.enqueue(200, "{\"status\":\"success\",\"data\":[]}");
         mvc.perform(post("/api/v1/admin/integrations/cricketdata/sync").header("Authorization", admin))

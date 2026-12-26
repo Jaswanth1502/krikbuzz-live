@@ -3,6 +3,7 @@ package com.krikbuzz.ai;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.krikbuzz.delivery.ExtrasType;
+import com.krikbuzz.integration.cricket.CricketDataScorecardController;
 import com.krikbuzz.match.Match;
 import com.krikbuzz.match.MatchEvent;
 import com.krikbuzz.match.MatchEventRepository;
@@ -15,7 +16,9 @@ import com.krikbuzz.player.PlayerRepository;
 import com.krikbuzz.scoring.MatchScoreState;
 import com.krikbuzz.scoring.ScoreSnapshot;
 import com.krikbuzz.scoring.ScoringEvent;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -35,19 +38,29 @@ import java.util.stream.Collectors;
 @Component
 public class MatchContextBuilder {
 
+    private static final String SCORECARD_CACHE_PREFIX = "cricketdata:scorecard:";
+
     private final MatchService matches;
     private final MatchEventStore store;
     private final MatchEventRepository events;
     private final PlayerRepository players;
     private final ObjectMapper mapper;
+    private final StringRedisTemplate redis;
 
     public MatchContextBuilder(MatchService matches, MatchEventStore store, MatchEventRepository events,
                                PlayerRepository players, ObjectMapper mapper) {
+        this(matches, store, events, players, mapper, null);
+    }
+
+    @Autowired
+    public MatchContextBuilder(MatchService matches, MatchEventStore store, MatchEventRepository events,
+                               PlayerRepository players, ObjectMapper mapper, StringRedisTemplate redis) {
         this.matches = matches;
         this.store = store;
         this.events = events;
         this.players = players;
         this.mapper = mapper;
+        this.redis = redis;
     }
 
     public record Context(long matchId, long sequence, String text) {
@@ -77,6 +90,9 @@ public class MatchContextBuilder {
 
         if (s == null) return new Context(matchId, seq, sb.append("No score data yet.\n").toString());
         if (s.snapshot != null) appendSnapshot(sb, s.snapshot);
+        if (m.getSource() == MatchSource.CRICKETDATA && m.getExternalId() != null) {
+            appendCachedScorecard(sb, m.getExternalId());
+        }
         if (s.innings.isEmpty()) {
             if (s.snapshot == null) sb.append("Play has not started.\n");
             return new Context(matchId, seq, sb.toString());
@@ -136,6 +152,43 @@ public class MatchContextBuilder {
         snap.lines().forEach(l -> sb.append("  ").append(l.inning()).append(": ").append(l.runs()).append('/')
                 .append(l.wickets()).append(" (").append(l.overs()).append(" ov)\n"));
         if (snap.statusText() != null) sb.append("  Provider status: ").append(snap.statusText()).append('\n');
+    }
+
+    private void appendCachedScorecard(StringBuilder sb, String externalId) {
+        if (redis == null) return;
+        try {
+            String raw = redis.opsForValue().get(SCORECARD_CACHE_PREFIX + externalId);
+            if (raw == null || raw.isBlank()) return;
+            CricketDataScorecardController.ScorecardResponse sc =
+                    mapper.readValue(raw, CricketDataScorecardController.ScorecardResponse.class);
+            if (!sc.available() || sc.innings() == null || sc.innings().isEmpty()) return;
+            sb.append("\nFULL OFFICIAL SCORECARD (from CricketData):\n");
+            for (var inn : sc.innings()) {
+                sb.append("\nINNINGS: ").append(inn.inning()).append(' ')
+                        .append(inn.runs()).append('/').append(inn.wickets() == null ? 0 : inn.wickets())
+                        .append(" (").append(inn.overs() == null ? "-" : inn.overs()).append(" ov)");
+                if (inn.extras() != null) sb.append(" | Extras: ").append(inn.extras());
+                sb.append('\n');
+                sb.append("  Batting:\n");
+                for (var b : inn.batting()) {
+                    sb.append("   ").append(b.name()).append(' ').append(b.runs()).append(" (")
+                            .append(b.balls()).append("b, ").append(b.fours()).append("x4, ")
+                            .append(b.sixes()).append("x6, SR ").append(String.format(Locale.ROOT, "%.1f", b.strikeRate()))
+                            .append(") ").append(b.notOut() ? "not out" : b.dismissal()).append('\n');
+                }
+                if (inn.bowling() != null && !inn.bowling().isEmpty()) {
+                    sb.append("  Bowling:\n");
+                    for (var bw : inn.bowling()) {
+                        sb.append("   ").append(bw.name()).append(' ').append(bw.overs()).append('-')
+                                .append(bw.maidens()).append('-').append(bw.runs()).append('-').append(bw.wickets())
+                                .append(" (Econ ").append(String.format(Locale.ROOT, "%.2f", bw.economy()))
+                                .append(", wd ").append(bw.wides()).append(", nb ").append(bw.noBalls()).append(")\n");
+                    }
+                }
+            }
+        } catch (Exception ignored) {
+            // Do not fail AI context generation if Redis cache is unavailable
+        }
     }
 
     private void appendRecentBalls(StringBuilder sb, long matchId, long seq, Function<Long, String> n) {

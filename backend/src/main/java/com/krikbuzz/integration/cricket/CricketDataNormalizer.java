@@ -21,6 +21,10 @@ import java.util.Locale;
 public class CricketDataNormalizer {
 
     public ProviderMatch normalize(JsonNode m) {
+        return normalize(m, null, null);
+    }
+
+    public ProviderMatch normalize(JsonNode m, String fallbackSeriesId, String fallbackSeriesName) {
         String id = text(m, "id");
         if (id == null) {
             throw new CricketDataException(CricketDataException.Kind.BAD_RESPONSE, "Match without id in CricketData payload");
@@ -40,11 +44,26 @@ public class CricketDataNormalizer {
             }
         });
         String matchName = text(m, "name");
-        return new ProviderMatch(CricketDataClient.PROVIDER, id, matchName, format(text(m, "matchType")),
+        String matchType = text(m, "matchType");
+        MatchFormat fmt = matchType != null ? format(matchType) : inferFormatFromName(matchName);
+        String seriesId = text(m, "series_id");
+        if (seriesId == null) seriesId = fallbackSeriesId;
+        String seriesName = seriesNameFrom(matchName);
+        if (seriesName == null) seriesName = fallbackSeriesName;
+        return new ProviderMatch(CricketDataClient.PROVIDER, id, matchName, fmt,
                 text(m, "status"), text(m, "venue"), gmt(text(m, "dateTimeGMT")), List.copyOf(teams),
                 List.copyOf(scores), bool(m, "matchStarted"), bool(m, "matchEnded"),
                 text(m, "tossWinner"), text(m, "tossChoice"), text(m, "matchWinner"),
-                text(m, "series_id"), seriesNameFrom(matchName), List.copyOf(teamInfo));
+                seriesId, seriesName, List.copyOf(teamInfo));
+    }
+
+    static MatchFormat inferFormatFromName(String matchName) {
+        if (matchName == null) return MatchFormat.CUSTOM;
+        String lower = matchName.toLowerCase(Locale.ROOT);
+        if (lower.matches(".*\\bt20i?\\b.*")) return MatchFormat.T20;
+        if (lower.matches(".*\\bodi\\b.*")) return MatchFormat.ODI;
+        if (lower.matches(".*\\btest\\b.*")) return MatchFormat.TEST;
+        return MatchFormat.CUSTOM;
     }
 
     /**

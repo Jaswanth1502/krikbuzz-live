@@ -1,6 +1,8 @@
 package com.krikbuzz.integration.cricket;
 
 import com.krikbuzz.match.Match;
+import com.krikbuzz.match.MatchCategory;
+import com.krikbuzz.match.MatchCategoryClassifier;
 import com.krikbuzz.match.MatchFormat;
 import com.krikbuzz.match.MatchLifecycle;
 import com.krikbuzz.match.MatchRepository;
@@ -89,6 +91,16 @@ public class ProviderMatchImporter {
         boolean changed = isNew;
         if (m.getTournament() == null && pm.seriesId() != null && pm.seriesName() != null) {
             m.setTournament(tournament(pm.provider(), pm.seriesId(), pm.seriesName(), pm.format()));
+            changed = true;
+        }
+        String seriesForCategory = pm.seriesName() != null
+                ? pm.seriesName()
+                : (m.getTournament() != null ? m.getTournament().getName() : null);
+        MatchCategory category = MatchCategoryClassifier.classify(
+                m.getSource(), m.getFormat(), seriesForCategory,
+                m.getHomeTeam().getName(), m.getAwayTeam().getName());
+        if (category != m.getCategory()) {
+            m.setCategory(category);
             changed = true;
         }
         MatchStatus previousStatus = m.getStatus();

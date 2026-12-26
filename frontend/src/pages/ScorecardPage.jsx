@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom'
 import { Card, EmptyState, Loading } from '../components/ui.jsx'
 import { useMatch } from '../context/MatchContext.jsx'
 import { matchApi } from '../services/api.js'
-import { economy, oversText, snapshotRunRate, strikeRate, titleCase } from '../utils/cricket.js'
+import { economy, oversText, resolveSnapshotLines, snapshotRunRate, strikeRate, titleCase } from '../utils/cricket.js'
 
 function dismissalText(b, name) {
   if (!b.out) return 'not out'
@@ -32,7 +32,9 @@ function ProviderScorecard({ match, state }) {
 
   if (sc.loading) return <Loading />
 
-  const innings = sc.data?.available ? sc.data.innings ?? [] : []
+  const innings = sc.data?.available
+    ? resolveSnapshotLines(match, sc.data.innings ?? []).map((inn) => ({ ...inn, inning: inn.displayLabel }))
+    : []
   if (!innings.length) {
     const snapLines = state?.snapshot?.lines ?? []
     if (!snapLines.length) return <EmptyState>{sc.data?.note || 'No scorecard yet.'}</EmptyState>

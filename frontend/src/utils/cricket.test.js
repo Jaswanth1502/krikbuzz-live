@@ -1,4 +1,4 @@
-import { ballLabel, ballTone, deliveriesFromEvents, oversText } from './cricket.js'
+import { ballLabel, ballTone, deliveriesFromEvents, isScoreDelayed, oversText, scoresForTeam } from './cricket.js'
 import { events } from '../test/fixtures.js'
 
 describe('cricket utils', () => {
@@ -30,5 +30,48 @@ describe('cricket utils', () => {
     expect(balls.map((b) => b.total)).toEqual([4, 5, 5, 5, 9])
     expect(balls.at(-1).wickets).toBe(1)
     expect(balls.at(-1).legalBalls).toBe(4)
+  })
+
+  it('assigns combined CricketData inning labels to the right team', () => {
+    const home = { id: 1, name: 'Uttar Pradesh' }
+    const away = { id: 2, name: 'Assam' }
+    const match = {
+      homeTeam: home,
+      awayTeam: away,
+      scores: [
+        { label: 'uttar pradesh Inning 1', teamId: null, runs: 326, wickets: 8, overs: '50' },
+        { label: 'Uttar Pradesh,Assam Inning 1', teamId: null, runs: 274, wickets: 10, overs: '45.3' },
+      ],
+    }
+    expect(scoresForTeam(match, null, home).map((s) => `${s.runs}/${s.wickets}`)).toEqual(['326/8'])
+    expect(scoresForTeam(match, null, away).map((s) => `${s.runs}/${s.wickets}`)).toEqual(['274/10'])
+
+    const rcb = { id: 48, name: 'Real Challengers Bengaluru' }
+    const jv = { id: 49, name: 'Jharkhand Vanguard' }
+    const match2 = {
+      homeTeam: rcb,
+      awayTeam: jv,
+      scores: [
+        { label: 'jharkhand vanguard Inning 1', teamId: null, runs: 72, wickets: 8, overs: '9' },
+        { label: 'Real Challengers Bengaluru,Jharkhand Vanguard Inning 1', teamId: null, runs: 73, wickets: 1, overs: '7.4' },
+      ],
+    }
+    expect(scoresForTeam(match2, null, rcb).map((s) => `${s.runs}/${s.wickets}`)).toEqual(['73/1'])
+    expect(scoresForTeam(match2, null, jv).map((s) => `${s.runs}/${s.wickets}`)).toEqual(['72/8'])
+  })
+
+  it('flags live CricketData scores older than 20 minutes as delayed', () => {
+    const now = Date.parse('2026-12-26T12:00:00Z')
+    const fresh = { source: 'CRICKETDATA', status: 'LIVE', lastUpdatedAt: '2026-12-26T11:45:00Z' }
+    const stale = { source: 'CRICKETDATA', status: 'LIVE', lastUpdatedAt: '2026-12-26T11:39:00Z' }
+    const missing = { source: 'CRICKETDATA', status: 'LIVE', lastUpdatedAt: null }
+    const sim = { source: 'SIMULATED', status: 'LIVE', lastUpdatedAt: '2026-12-26T10:00:00Z' }
+    const done = { source: 'CRICKETDATA', status: 'COMPLETED', lastUpdatedAt: '2026-12-26T10:00:00Z' }
+
+    expect(isScoreDelayed(fresh, null, now)).toBe(false)
+    expect(isScoreDelayed(stale, null, now)).toBe(true)
+    expect(isScoreDelayed(missing, null, now)).toBe(true)
+    expect(isScoreDelayed(sim, null, now)).toBe(false)
+    expect(isScoreDelayed(done, null, now)).toBe(false)
   })
 })

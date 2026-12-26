@@ -88,9 +88,86 @@ export const snapshotRunRate = (runs, overs) => {
   return balls > 0 ? ((runs * 6) / balls).toFixed(2) : '–'
 }
 
+function parseInningLabel(label) {
+  const m = String(label || '').trim().match(/^(.*?)\s+Innings?\s*(\d+)?$/i)
+  if (m) return { prefix: m[1].trim(), num: m[2] || '1' }
+  return { prefix: String(label || '').trim(), num: '1' }
+}
+
+/**
+ * Matches CricketData score lines to homeTeam / awayTeam, properly handling the provider quirk
+ * where the second innings is labelled "TeamA,TeamB Inning 1" (e.g. "Uttar Pradesh,Assam Inning 1").
+ * Returns an array of { ...line, teamId, displayLabel }.
+ */
+export function resolveSnapshotLines(match, rawLines) {
+  if (!rawLines?.length) return []
+  const home = match?.homeTeam
+  const away = match?.awayTeam
+  const homeName = home?.name?.trim().toLowerCase() || ''
+  const awayName = away?.name?.trim().toLowerCase() || ''
+
+  const matchSingleTeam = (prefix) => {
+    const p = prefix.trim().toLowerCase()
+    if (!p) return null
+    if (homeName && p === homeName) return home
+    if (awayName && p === awayName) return away
+    if (homeName && p.startsWith(homeName) && !(awayName && p.startsWith(awayName))) return home
+    if (awayName && p.startsWith(awayName)) return away
+    return null
+  }
+
+  // First pass: direct single-team labels (no comma) and explicit teamId lines
+  const resolved = rawLines.map((l) => {
+    const { prefix, num } = parseInningLabel(l.label ?? l.inning)
+    if (l.teamId != null) {
+      const t = l.teamId === home?.id ? home : l.teamId === away?.id ? away : null
+      return { ...l, num, hasComma: false, team: t, displayLabel: t ? `${t.name} Inning ${num}` : (l.label ?? l.inning) }
+    }
+    const hasComma = prefix.includes(',')
+    const team = hasComma ? null : matchSingleTeam(prefix)
+    return {
+      ...l,
+      num,
+      hasComma,
+      team,
+      displayLabel: team ? `${team.name} Inning ${num}` : (l.label ?? l.inning),
+    }
+  })
+
+  // Track which team already owns each innings number from unambiguous single-team lines
+  const takenByInning = new Map()
+  for (const r of resolved) {
+    if (r.team) {
+      if (!takenByInning.has(r.num)) takenByInning.set(r.num, new Set())
+      takenByInning.get(r.num).add(r.team.id)
+    }
+  }
+
+  // Second pass: assign combined "TeamA,TeamB Inning N" labels to the team NOT already taken in Inning N
+  return resolved.map((r) => {
+    if (r.team || !r.hasComma) return r
+    const taken = takenByInning.get(r.num) ?? new Set()
+    let team = null
+    if (home && away) {
+      if (taken.has(home.id) && !taken.has(away.id)) team = away
+      else if (taken.has(away.id) && !taken.has(home.id)) team = home
+      else team = home
+    } else {
+      team = home || away || null
+    }
+    return {
+      ...r,
+      team,
+      teamId: team?.id ?? r.teamId ?? null,
+      displayLabel: team ? `${team.name} Inning ${r.num}` : r.displayLabel,
+    }
+  })
+}
+
 /**
  * Matches score lines (from either state.innings, state.snapshot.lines, or match.scores)
- * to a specific team object. Handles CricketData labels like "Delhi Inning 1" or "Mumbai Inning 2".
+ * to a specific team object. Handles CricketData labels like "Delhi Inning 1" and
+ * combined quirks like "Uttar Pradesh,Assam Inning 1".
  */
 export function scoresForTeam(match, state, team) {
   if (!team) return []
@@ -100,24 +177,13 @@ export function scoresForTeam(match, state, team) {
       .filter((i) => i.battingTeamId === team.id)
       .map((i) => ({ label: `Innings ${i.number}`, runs: i.runs, wickets: i.wickets, overs: oversText(i.legalBalls) }))
   }
-  const teamNameLower = team.name?.trim().toLowerCase()
-  const other = match?.homeTeam?.id === team.id ? match?.awayTeam : match?.homeTeam
-  const otherLower = other?.name?.trim().toLowerCase()
-
   const snapLines = state?.snapshot?.lines ?? []
   const matchScores = match?.scores ?? []
   const raw = snapLines.length > 0
     ? snapLines.map((l) => ({ label: l.inning, teamId: null, runs: l.runs, wickets: l.wickets, overs: l.overs }))
     : matchScores
 
-  return raw.filter((l) => {
-    if (l.teamId != null) return l.teamId === team.id
-    const lbl = (l.label || '').toLowerCase()
-    if (!lbl || !teamNameLower) return false
-    if (lbl.startsWith(teamNameLower + ' ') || lbl === teamNameLower) return true
-    if (otherLower && lbl.startsWith(otherLower + ' ')) return false
-    return lbl.includes(teamNameLower)
-  })
+  return resolveSnapshotLines(match, raw).filter((r) => r.team?.id === team.id || r.teamId === team.id)
 }
 
 export function formatScoreLines(lines) {
@@ -161,4 +227,21 @@ export function countdownText(iso) {
   if (days > 0) return `Starts in ${days}d ${hours}h`
   if (hours > 0) return `Starts in ${hours}h ${mins}m`
   return `Starts in ${mins}m`
+}
+
+export const SCORE_DELAY_MS = 20 * 60 * 1000
+
+/** Returns the last snapshot update timestamp (ISO string or null) for a match. */
+export function lastUpdatedIso(match, state) {
+  return state?.snapshot?.capturedAt || match?.lastUpdatedAt || null
+}
+
+/** True when a real CricketData LIVE match's score is missing or older than 20 minutes. */
+export function isScoreDelayed(match, state, nowMs = Date.now()) {
+  if (match?.source !== 'CRICKETDATA' || match?.status !== 'LIVE') return false
+  const iso = lastUpdatedIso(match, state)
+  if (!iso) return true
+  const t = new Date(iso).getTime()
+  if (Number.isNaN(t)) return true
+  return nowMs - t > SCORE_DELAY_MS
 }

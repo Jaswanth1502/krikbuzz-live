@@ -19,6 +19,7 @@ export const authApi = {
 
 export const matchApi = {
   list: (params) => get('/matches', params),
+  byCategory: (params) => get('/matches/by-category', params),
   get: (id) => get(`/matches/${id}`),
   state: (id) => get(`/matches/${id}/state`),
   scorecard: (id) => get(`/matches/${id}/scorecard`),
@@ -72,6 +73,7 @@ export const adminApi = {
   attachVideo: (matchId, body) => put(`/admin/matches/${matchId}/video`, body),
   removeVideo: (matchId) => apiClient.delete(`/admin/matches/${matchId}/video`).then(() => null),
   syncCricketDataMatch: (externalId) => post(`/admin/integrations/cricketdata/matches/${encodeURIComponent(externalId)}/sync`),
+  syncCricketDataScorecard: (externalId) => post(`/admin/integrations/cricketdata/matches/${encodeURIComponent(externalId)}/scorecard/sync`),
 }
 
 export const simulatorApi = {

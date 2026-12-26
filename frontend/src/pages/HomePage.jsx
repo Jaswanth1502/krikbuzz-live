@@ -25,7 +25,7 @@ export default function HomePage() {
       <Card title="Live now">
         <AsyncBlock loading={live.loading} error={live.error} onRetry={live.reload} empty={!live.data?.content?.length}
           emptyText="No matches are live right now.">
-          <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-3">
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3">
             {live.data?.content?.map((m) => <MatchCard key={m.id} match={m} />)}
           </div>
         </AsyncBlock>
@@ -34,7 +34,7 @@ export default function HomePage() {
       <Card title="Upcoming matches">
         <AsyncBlock loading={upcoming.loading} error={upcoming.error} onRetry={upcoming.reload} empty={!upcoming.data?.content?.length}
           emptyText="No upcoming matches scheduled yet.">
-          <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-3">
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3">
             {upcoming.data?.content?.map((m) => <MatchCard key={m.id} match={m} />)}
           </div>
         </AsyncBlock>
@@ -43,7 +43,7 @@ export default function HomePage() {
       <Card title="Recent results">
         <AsyncBlock loading={recent.loading} error={recent.error} onRetry={recent.reload} empty={!recent.data?.content?.length}
           emptyText="No completed matches yet.">
-          <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-3">
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3">
             {recent.data?.content?.map((m) => <MatchCard key={m.id} match={m} />)}
           </div>
         </AsyncBlock>

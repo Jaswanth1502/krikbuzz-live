@@ -1,7 +1,7 @@
 import { Link } from 'react-router-dom'
 import { Calendar, MapPin } from 'lucide-react'
 import { SourcePill, StatusPill } from './MatchBadges.jsx'
-import { countdownText, formatMatchDateTime, formatScoreLines, scoresForTeam } from '../utils/cricket.js'
+import { countdownText, formatMatchDateTime, formatScoreLines, isScoreDelayed, lastUpdatedIso, scoresForTeam } from '../utils/cricket.js'
 
 function TeamLine({ match, team }) {
   const score = formatScoreLines(scoresForTeam(match, null, team))
@@ -34,6 +34,8 @@ export default function MatchCard({ match }) {
   const statusLine = match.resultText || match.statusText
   const isUpcoming = match.status === 'SCHEDULED'
   const countdown = isUpcoming ? countdownText(match.scheduledStart) : ''
+  const delayed = isScoreDelayed(match, null)
+  const updatedIso = lastUpdatedIso(match, null)
 
   return (
     <Link
@@ -46,7 +48,7 @@ export default function MatchCard({ match }) {
             {match.format}{match.oversPerInnings ? ` · ${match.oversPerInnings} ov` : ''}
             {match.tournament ? ` · ${match.tournament.name}` : ''}
           </span>
-          <div className="flex shrink-0 gap-1"><SourcePill source={match.source} /><StatusPill status={match.status} /></div>
+          <div className="flex shrink-0 gap-1 whitespace-nowrap"><SourcePill source={match.source} /><StatusPill status={match.status} delayed={delayed} /></div>
         </div>
 
         <div className="mt-3 space-y-2">
@@ -74,6 +76,9 @@ export default function MatchCard({ match }) {
             <MapPin className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
             <span className="truncate">{match.venue}</span>
           </div>
+        )}
+        {match.status === 'LIVE' && updatedIso && (
+          <div className="text-muted">Last updated {new Date(updatedIso).toLocaleTimeString()}</div>
         )}
       </div>
     </Link>
