@@ -149,14 +149,14 @@ public class CricketDataSyncService {
         return n.equals("india") || n.startsWith("india ");
     }
 
-    private Set<String> followedSeriesIds() {
+    Set<String> followedSeriesIds() {
         return stateStore.followedSeries().stream()
                 .map(SeriesSelector.SeriesSummary::id)
                 .filter(id -> id != null && !id.isBlank())
                 .collect(Collectors.toSet());
     }
 
-    private boolean isMatchActiveForPolling(Match m, Instant now, Set<String> followedIds) {
+    boolean isMatchActiveForPolling(Match m, Instant now, Set<String> followedIds) {
         String seriesId = m.getTournament() != null ? m.getTournament().getExternalId() : null;
         if (seriesId == null || !followedIds.contains(seriesId)) {
             return false;
@@ -239,7 +239,7 @@ public class CricketDataSyncService {
      * - Before an India match starts today: its format holdback (32 T20 / 40 ODI or Test).
      * - While an India match is active: its format holdback (so discovery/currentMatches never starve it).
      */
-    private int indiaProtectedRequests() {
+    int indiaProtectedRequests() {
         Match active = activeIndiaMatch();
         int activeHold = active != null ? holdBackForIndiaMatch(active) : 0;
         return Math.max(activeHold, indiaLaterTodayHoldBack());

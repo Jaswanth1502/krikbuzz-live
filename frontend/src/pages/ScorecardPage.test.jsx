@@ -24,9 +24,9 @@ const liveMatch = {
   awayTeam: { id: 2, name: 'Sri Lanka' },
 }
 
-const renderScorecard = () => render(
+const renderScorecard = (match = liveMatch, lines = []) => render(
   <MemoryRouter>
-    <MatchContext.Provider value={{ match: liveMatch, state: { innings: [], snapshot: { lines: [] } }, name: (id) => id, teamName: (id) => id }}>
+    <MatchContext.Provider value={{ match, events: [], state: { innings: [], snapshot: { lines } }, name: (id) => id, teamName: (id) => id }}>
       <ScorecardPage />
     </MatchContext.Provider>
   </MemoryRouter>,
@@ -73,8 +73,45 @@ describe('ScorecardPage admin Load scorecard button', () => {
     await waitFor(() => {
       expect(adminApi.syncCricketDataScorecard).toHaveBeenCalledWith('ext-42')
     })
-    expect(await screen.findByText('Virat Kohli *')).toBeInTheDocument()
+    expect(await screen.findByText('Virat Kohli')).toBeInTheDocument()
     expect(screen.getByText(/Updated/)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /Refresh scorecard/i })).toBeInTheDocument()
+  })
+})
+
+describe('ScorecardPage for a finished match of any team', () => {
+  const finished = {
+    id: 7, source: 'CRICKETDATA', externalId: 'ext-7', status: 'COMPLETED', format: 'T20', resultText: 'Perth Scorchers won by 12 runs',
+    homeTeam: { id: 1, name: 'Sydney Sixers' }, awayTeam: { id: 2, name: 'Perth Scorchers' }, winnerTeamId: 2,
+  }
+  const sixers = { inning: 'Sydney Sixers Inning 1', runs: 150, wickets: 8, overs: '20', extras: 7 }
+  const scorchers = { inning: 'Perth Scorchers Inning 1', runs: 162, wickets: 6, overs: '20', extras: 9 }
+  const titles = () => screen.getAllByRole('heading').map((h) => h.textContent)
+
+  beforeEach(() => useAuthStore.setState({ user: null }))
+
+  it('shows every innings at once in batting order with extras and target', async () => {
+    matchApi.scorecard.mockResolvedValue({
+      available: true, finalCard: true, updatedAt: '2026-12-26T12:00:00Z',
+      innings: [
+        { ...sixers, batting: [{ name: 'Batter One', dismissal: 'b Bowler Two', runs: 40, balls: 30, fours: 4, sixes: 1, notOut: false }],
+          bowling: [{ name: 'Bowler Two', overs: '4', maidens: 0, runs: 25, wickets: 3, economy: 6.25, wides: 3, noBalls: 1 }] },
+        { ...scorchers, batting: [{ name: 'Batter Three', dismissal: 'not out', runs: 70, balls: 45, fours: 6, sixes: 3, notOut: true }], bowling: [] },
+      ],
+    })
+    renderScorecard(finished)
+    expect(await screen.findByText('Batter One')).toBeInTheDocument()
+    expect(screen.getByText('Batter Three')).toBeInTheDocument()
+    expect(titles()).toEqual(['Perth Scorchers · 162/6 (20 ov)', 'Sydney Sixers · 150/8 (20 ov)'])
+    expect(screen.getByText('Extras 7 (wd 3, nb 1) · Target 163')).toBeInTheDocument()
+    expect(screen.queryByRole('button')).not.toBeInTheDocument()
+  })
+
+  it('shows a card per innings with team names while figures are not loaded', async () => {
+    matchApi.scorecard.mockResolvedValue({ available: false, note: 'Not loaded yet.', innings: [] })
+    renderScorecard(finished, [sixers, scorchers])
+    expect(await screen.findByText('Not loaded yet.')).toBeInTheDocument()
+    expect(titles()).toEqual(['Perth Scorchers · 162/6 (20 ov)', 'Sydney Sixers · 150/8 (20 ov)'])
+    expect(screen.queryByText(/Inning 1/)).not.toBeInTheDocument()
   })
 })

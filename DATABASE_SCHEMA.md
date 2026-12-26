@@ -12,6 +12,7 @@ PostgreSQL 16, owned by Flyway (`backend/src/main/resources/db/migration`). Hibe
 | V3 | `V3__ai_commentary_context.sql` | `ai_commentary.innings_number`, `event_sequence` (unique per moment / innings summary); `ai_conversations.context_sequence` |
 | V4 | `V4__match_video.sql` | `match_video_streams` (one licensed stream link per match) |
 | V5 | `V5__match_category.sql` | `matches.category` (`INTERNATIONAL`, `LEAGUES`, `DOMESTIC`, `WOMEN`, `OTHER`; default `OTHER`) with CHECK constraint and index |
+| V6 | `V6__provider_scorecards.sql` | `provider_scorecards` (saved batting and bowling card of a real match as JSON, one per match; removed with the match). Adds a table only, existing data is untouched |
 
 ## Tables
 

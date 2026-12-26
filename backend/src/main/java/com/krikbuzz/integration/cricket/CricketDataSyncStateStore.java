@@ -37,6 +37,8 @@ public class CricketDataSyncStateStore {
     private static final String KEY_PENDING_SEARCHES = "cricketdata:sync:pending-searches";
     private static final String KEY_PENDING_SERIES_INFO = "cricketdata:sync:pending-series-info";
     private static final String KEY_SCORECARD_COUNT_PREFIX = "cricketdata:scorecard:count:";
+    private static final String KEY_SCORECARD_AUTO_PREFIX = "cricketdata:scorecard:auto-hits:";
+    private static final String KEY_SCORECARD_COST = "cricketdata:scorecard:reported-cost";
 
     private final StringRedisTemplate redis;
     private final ObjectMapper mapper;
@@ -51,6 +53,7 @@ public class CricketDataSyncStateStore {
     private final AtomicReference<Set<String>> memPendingSearches = new AtomicReference<>(Set.of());
     private final AtomicReference<Set<String>> memPendingSeriesInfo = new AtomicReference<>(Set.of());
     private final java.util.concurrent.ConcurrentHashMap<String, Integer> memScorecardCounts = new java.util.concurrent.ConcurrentHashMap<>();
+    private final AtomicReference<Integer> memScorecardCost = new AtomicReference<>();
 
     public CricketDataSyncStateStore(StringRedisTemplate redis, ObjectMapper mapper, Clock clock) {
         this.redis = redis;
@@ -92,27 +95,55 @@ public class CricketDataSyncStateStore {
 
     /** Limits manual scorecard refreshes per UTC day across restarts. */
     public boolean tryReserveScorecardCall(int maxPerDay) {
-        if (maxPerDay <= 0) return false;
-        String day = LocalDate.now(clock.withZone(ZoneOffset.UTC)).toString();
-        String key = KEY_SCORECARD_COUNT_PREFIX + day;
+        return tryReserveDaily(KEY_SCORECARD_COUNT_PREFIX, 1, maxPerDay);
+    }
+
+    /** Reserves {@code hits} of the share of a UTC day that automatic scorecards may use, across restarts. */
+    public boolean tryReserveAutoScorecardHits(int hits, int maxPerDay) {
+        return tryReserveDaily(KEY_SCORECARD_AUTO_PREFIX, hits, maxPerDay);
+    }
+
+    private boolean tryReserveDaily(String prefix, int amount, int maxPerDay) {
+        if (maxPerDay <= 0 || amount > maxPerDay) return false;
+        String key = prefix + LocalDate.now(clock.withZone(ZoneOffset.UTC));
         try {
-            Long next = redis.opsForValue().increment(key);
+            Long next = redis.opsForValue().increment(key, amount);
             if (next != null) {
-                if (next == 1L) redis.expire(key, Duration.ofHours(26));
+                if (next == amount) redis.expire(key, Duration.ofHours(26));
                 if (next > maxPerDay) {
-                    redis.opsForValue().decrement(key);
+                    redis.opsForValue().decrement(key, amount);
                     return false;
                 }
-                memScorecardCounts.put(day, next.intValue());
+                memScorecardCounts.put(key, next.intValue());
                 return true;
             }
         } catch (Exception e) {
             log.warn("Redis unavailable for scorecard daily limit check: {}", e.getMessage());
         }
-        int cur = memScorecardCounts.getOrDefault(day, 0);
-        if (cur >= maxPerDay) return false;
-        memScorecardCounts.put(day, cur + 1);
+        int cur = memScorecardCounts.getOrDefault(key, 0);
+        if (cur + amount > maxPerDay) return false;
+        memScorecardCounts.put(key, cur + amount);
         return true;
+    }
+
+    /** Hits CricketData reported ({@code info.hitsUsed}) for the last scorecard, or null before the first one. */
+    public Integer reportedScorecardCost() {
+        try {
+            String raw = redis.opsForValue().get(KEY_SCORECARD_COST);
+            if (raw != null) return Integer.valueOf(raw.trim());
+        } catch (Exception e) {
+            log.debug("Redis read skipped for scorecard cost: {}", e.getMessage());
+        }
+        return memScorecardCost.get();
+    }
+
+    public void saveReportedScorecardCost(int hits) {
+        memScorecardCost.set(hits);
+        try {
+            redis.opsForValue().set(KEY_SCORECARD_COST, String.valueOf(hits));
+        } catch (Exception e) {
+            log.warn("Redis unavailable while saving scorecard cost: {}", e.getMessage());
+        }
     }
 
     public void markSeriesDiscoveryDone(List<SeriesSelector.SeriesSummary> followed, Duration ttl) {
@@ -231,12 +262,13 @@ public class CricketDataSyncStateStore {
         memPendingSearches.set(Set.of());
         memPendingSeriesInfo.set(Set.of());
         memScorecardCounts.clear();
+        memScorecardCost.set(null);
         try {
             String day = LocalDate.now(clock.withZone(ZoneOffset.UTC)).toString();
             redis.delete(List.of(KEY_LAST_SERIES, KEY_LAST_CURRENT, KEY_LAST_CRICSCORE,
                     KEY_SERIES_BACKOFF, KEY_CURRENT_BACKOFF, KEY_FOLLOWED_SERIES,
                     KEY_PENDING_SEARCHES, KEY_PENDING_SERIES_INFO,
-                    KEY_SCORECARD_COUNT_PREFIX + day));
+                    KEY_SCORECARD_COUNT_PREFIX + day, KEY_SCORECARD_AUTO_PREFIX + day, KEY_SCORECARD_COST));
         } catch (Exception ignored) { }
     }
 

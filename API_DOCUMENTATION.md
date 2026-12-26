@@ -44,7 +44,7 @@ Reads are public. Writes need an ADMIN token. Lists are paged: `?page=0&size=20&
 | GET | `/api/v1/matches?status=LIVE&status=PAUSED&format=T20&category=LEAGUES&source=SIMULATED&q=India&liveFirst=true` | `MatchResponse` page (supports multi-`status`, multi-`format`, multi-`category`, `source`, `q` search on team/venue/tournament, and `liveFirst=true` ordering: LIVE/PAUSED/INNINGS_BREAK → SCHEDULED soonest-first → COMPLETED/ABANDONED newest-first, `id` tie-breaker) |
 | GET | `/api/v1/matches/by-category?perCategory=6` | Returns all five categories in order (`INTERNATIONAL`, `LEAGUES`, `DOMESTIC`, `WOMEN`, `OTHER`), each `{category, total, matches[]}` using the same `status`, `source`, `format`, `q` filters. `perCategory` is clamped to `0..12` (`0` returns totals only) |
 | GET | `/api/v1/matches/{id}` | `MatchResponse` |
-| GET | `/api/v1/matches/{id}/scorecard` | Full batting & bowling scorecard from CricketData `match_scorecard` (Redis-cached: 24h completed, 2m live). Returns `{available, source, statusText, tossWinner, tossChoice, matchWinner, updatedAt, note, innings[]}` |
+| GET | `/api/v1/matches/{id}/scorecard` | Saved batting & bowling scorecard of a real match; reading never calls CricketData. Returns `{available, source, statusText, tossWinner, tossChoice, matchWinner, updatedAt, note, finalCard, innings[]}`; `finalCard` is false for a card taken during play |
 | POST | `/api/v1/matches` | creates a SIMULATED match: `{homeTeamId, awayTeamId, format, oversPerInnings?, venue?, scheduledStart?, tournamentId?}` |
 | PUT / DELETE | `/api/v1/matches/{id}` | SIMULATED + SCHEDULED only, else 409 |
 
@@ -177,6 +177,6 @@ Backend: `GET /api/v1/matches/{id}/win-probability` (public) → `{available, no
 
 ## External: CricketData
 
-Base `https://api.cricapi.com/v1`, key as `apikey` query parameter. Used: `GET /series?search=&offset=`, `GET /series_info?id=`, `GET /cricScore`, `GET /currentMatches?offset=0`, `GET /match_info?id=`, `GET /match_scorecard?id=` (Redis-cached).
+Base `https://api.cricapi.com/v1`, key as `apikey` query parameter. Used: `GET /series?search=&offset=`, `GET /series_info?id=`, `GET /cricScore`, `GET /currentMatches?offset=0`, `GET /match_info?id=`, `GET /match_scorecard?id=` (saved in `provider_scorecards`).
 Envelope `{status, reason?, data, info{hitsToday, hitsLimit, …}}`. Free plan: 100 hits/day.
 Sources and confidence: docs/STAGE0_REPORT.md §5.

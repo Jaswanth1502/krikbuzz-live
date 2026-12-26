@@ -65,6 +65,9 @@ class CricketDataIntegrationTest {
     @Autowired CricketDataProvider provider;
     @Autowired CricketDataSyncService sync;
     @Autowired CricketDataSyncStateStore stateStore;
+    @Autowired ScorecardAutoLoader autoLoader;
+    @Autowired ScorecardService scorecards;
+    @Autowired ProviderMatchImporter importer;
     @Autowired ApiUsageService usage;
     @Autowired MatchRepository matches;
     @Autowired com.krikbuzz.match.MatchEventStore store;
@@ -351,6 +354,94 @@ class CricketDataIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.available").value(true));
         assertThat(STUB.requests()).hasSize(requestsAfter);
+    }
+
+    private static String card(String extra, int hitsUsed) {
+        return "{\"status\":\"success\",\"data\":{\"id\":\"x\",\"status\":\"Done\"" + extra + ",\"scorecard\":[{\"inning\":\"Kerala Inning 1\","
+                + "\"batting\":[{\"batsman\":{\"name\":\"A\"},\"r\":10,\"b\":8,\"4s\":1,\"6s\":0,\"sr\":125,\"dismissal-text\":\"not out\"}],"
+                + "\"bowling\":[]}]},\"info\":{\"hitsUsed\":" + hitsUsed + "}}";
+    }
+
+    /** Imports the two fixture matches (neither is India) and gives them the wanted state. */
+    private void twoMatches(String firstStatus, String secondStatus) throws Exception {
+        STUB.enqueue(200, fixture());
+        importer.importAll(provider.currentMatches(CricketProvider.RequestPriority.MANUAL));
+        var ids = jdbc.queryForList("SELECT id FROM matches WHERE source = 'CRICKETDATA' ORDER BY id", Long.class);
+        jdbc.update("UPDATE matches SET status = ?, scheduled_start = now() - interval '3 hours' WHERE id = ?", firstStatus, ids.get(0));
+        jdbc.update("UPDATE matches SET status = ?, scheduled_start = now() - interval '1 day' WHERE id = ?", secondStatus, ids.get(1));
+    }
+
+    private int savedCards(boolean finalCard) {
+        return jdbc.queryForObject("SELECT count(*) FROM provider_scorecards WHERE final_card = ?", Integer.class, finalCard);
+    }
+
+    @Test
+    void finishedMatchesOfAnyTeamGetTheirScorecardOnceWithoutAnAdmin() throws Exception {
+        twoMatches("COMPLETED", "COMPLETED");
+        int before = usage.today(CricketDataClient.PROVIDER).requestsMade();
+        STUB.enqueue(200, card("", 1));
+        STUB.enqueue(200, card("", 1));
+
+        assertThat(autoLoader.loadNext()).isTrue();
+        // 10 is assumed for the first card, then the number CricketData reported is used
+        assertThat(usage.today(CricketDataClient.PROVIDER).requestsMade()).isEqualTo(before + 10);
+        assertThat(autoLoader.loadNext()).isTrue();
+        assertThat(usage.today(CricketDataClient.PROVIDER).requestsMade()).isEqualTo(before + 11);
+        assertThat(savedCards(true)).isEqualTo(2);
+        assertThat(autoLoader.loadNext()).isFalse();
+
+        // the card survives a lost Redis cache and is public
+        long id = jdbc.queryForObject("SELECT min(match_id) FROM provider_scorecards", Long.class);
+        mvc.perform(get("/api/v1/matches/" + id + "/scorecard"))
+                .andExpect(jsonPath("$.available").value(true))
+                .andExpect(jsonPath("$.finalCard").value(true))
+                .andExpect(jsonPath("$.innings[0].batting[0].name").value("A"));
+    }
+
+    @Test
+    void automaticScorecardsKeepHitsForLiveScoresAndStayInsideTheirShare() throws Exception {
+        twoMatches("COMPLETED", "COMPLETED");
+        int requests = STUB.requests().size();
+        jdbc.update("UPDATE api_usage SET request_count = 61"); // 29 of 90 left, 10 for a card would leave 19
+        assertThat(autoLoader.loadNext()).isFalse();
+
+        jdbc.update("UPDATE api_usage SET request_count = 1");
+        assertThat(stateStore.tryReserveAutoScorecardHits(21, 30)).isTrue(); // 9 of the 30 left
+        assertThat(autoLoader.loadNext()).isFalse();
+        assertThat(STUB.requests()).hasSize(requests);
+    }
+
+    @Test
+    void liveScorecardsRefreshOnlyWhenCheapAndAreReplacedAfterTheMatch() throws Exception {
+        twoMatches("LIVE", "SCHEDULED");
+        long id = jdbc.queryForObject("SELECT id FROM matches WHERE source = 'CRICKETDATA' AND status = 'LIVE'", Long.class);
+        jdbc.update("UPDATE matches SET tournament_id = NULL");
+        long series = jdbc.queryForObject("""
+                INSERT INTO tournaments (name, format, external_source, external_id) VALUES ('Card series', 'T20', 'CRICKETDATA', 'card-series')
+                ON CONFLICT (external_source, external_id) DO UPDATE SET name = EXCLUDED.name RETURNING id""", Long.class);
+        jdbc.update("UPDATE matches SET tournament_id = ? WHERE id = ?", series, id);
+        stateStore.markSeriesDiscoveryDone(java.util.List.of(new SeriesSelector.SeriesSummary(
+                "card-series", "Card series", null, null, null, null)), java.time.Duration.ofHours(24));
+
+        assertThat(autoLoader.loadNext()).isFalse(); // 10 hits: too expensive during play
+        stateStore.saveReportedScorecardCost(1);
+        STUB.enqueue(200, card(",\"matchEnded\":false", 1));
+        assertThat(autoLoader.loadNext()).isTrue();
+        assertThat(savedCards(false)).isEqualTo(1);
+        assertThat(autoLoader.loadNext()).isFalse(); // fetched just now
+
+        jdbc.update("UPDATE matches SET status = 'COMPLETED' WHERE id = ?", id);
+        STUB.enqueue(200, card(",\"matchEnded\":true", 1));
+        assertThat(autoLoader.loadNext()).isTrue();
+        assertThat(savedCards(true)).isEqualTo(1);
+
+        // an empty answer later never removes the saved card
+        String ext = jdbc.queryForObject("SELECT external_id FROM matches WHERE id = ?", String.class, id);
+        STUB.enqueue(200, "{\"status\":\"success\",\"data\":{\"id\":\"x\",\"scorecard\":[]}}");
+        assertThat(scorecards.fetchForAdmin(ext).available()).isTrue();
+        assertThat(savedCards(true)).isEqualTo(1);
+        jdbc.update("DELETE FROM matches WHERE source = 'CRICKETDATA'");
+        jdbc.update("DELETE FROM tournaments WHERE id = ?", series);
     }
 
     private int snapshotCount(long matchId) {

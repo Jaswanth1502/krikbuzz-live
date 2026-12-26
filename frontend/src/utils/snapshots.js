@@ -27,9 +27,37 @@ function firstTeamId(match) {
   return match.winnerTeamId === home ? away : home
 }
 
+const SHORTENED = /reduced|dls|d\/l|revised/i
+
 /** True when overs were cut or the target was revised, so "needs X from Y balls" would be wrong. */
 export function isShortened(events) {
-  return events.some((e) => e.type === 'SCORE_SNAPSHOT' && /reduced|dls|d\/l|revised/i.test(parsePayload(e).statusText ?? ''))
+  return events.some((e) => e.type === 'SCORE_SNAPSHOT' && SHORTENED.test(parsePayload(e).statusText ?? ''))
+}
+
+/**
+ * Innings of a real match for the Scorecard, in batting order: [{ ...line, title, target }].
+ * `lines` is the saved scorecard, or the latest score when no scorecard is saved. Sides stay in the order the
+ * provider sent when nothing shows who batted first, and then no target is given.
+ */
+export function scorecardInnings(match, lines, events) {
+  const resolved = resolveSnapshotLines(match, lines)
+  const seen = snapshotInnings(match, events)
+  const startedAt = (i) => seen[i]?.points[0].sequence
+  const sawFirst = seen.length === 1 || startedAt(0) < startedAt(1)
+  const first = sawFirst ? seen[0].team.id : firstTeamId(match)
+  const multi = resolved.some((l) => Number(l.num) > 1)
+  const sorted = [...resolved].sort((a, b) =>
+    Number(a.num) - Number(b.num) || (first == null ? 0 : Number(b.team?.id === first) - Number(a.team?.id === first)))
+  const limited = !multi && match.format !== 'TEST'
+  const knownOrder = first != null && !isShortened(events) && !SHORTENED.test(match.resultText ?? '')
+  return sorted.map((l, i) => {
+    const team = l.team?.name ?? String(l.displayLabel ?? l.inning).replace(/ Inning \d+$/i, '')
+    return {
+      ...l,
+      title: multi ? `${team} (${Number(l.num) > 1 ? '2nd' : '1st'} innings)` : team,
+      target: limited && knownOrder && i === 1 ? sorted[0].runs + 1 : null,
+    }
+  })
 }
 
 /**
