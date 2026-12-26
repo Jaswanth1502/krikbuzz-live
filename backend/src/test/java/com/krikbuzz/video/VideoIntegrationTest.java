@@ -1,9 +1,14 @@
 package com.krikbuzz.video;
 
+import com.krikbuzz.match.Match;
 import com.krikbuzz.match.MatchFormat;
+import com.krikbuzz.match.MatchRepository;
+import com.krikbuzz.match.MatchStatus;
 import com.krikbuzz.simulator.SimulatorDtos.CreateSimulationRequest;
 import com.krikbuzz.simulator.SimulatorService;
 import com.krikbuzz.support.TestUsers;
+import com.krikbuzz.tournament.Tournament;
+import com.krikbuzz.tournament.TournamentRepository;
 import com.krikbuzz.user.Role;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -26,6 +31,8 @@ class VideoIntegrationTest {
     @Autowired MockMvc mvc;
     @Autowired SimulatorService simulator;
     @Autowired TestUsers testUsers;
+    @Autowired MatchRepository matches;
+    @Autowired TournamentRepository tournaments;
 
     long id;
 
@@ -84,5 +91,65 @@ class VideoIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON).content(body("https://youtu.be/dQw4w9WgXcQ", true)))
                 .andExpect(status().isForbidden());
         mvc.perform(get("/api/v1/matches/" + id + "/video")).andExpect(jsonPath("$.available").value(false));
+    }
+
+    @Test
+    void listsOnlyLiveMatchesThatHaveAStream() throws Exception {
+        String admin = testUsers.bearer(Role.ADMIN);
+        mvc.perform(put("/api/v1/admin/matches/" + id + "/video").header("Authorization", admin)
+                        .contentType(MediaType.APPLICATION_JSON).content(body("https://youtu.be/dQw4w9WgXcQ", true)))
+                .andExpect(status().isOk());
+        String mine = "$[?(@.match.id==" + id + ")]";
+        mvc.perform(get("/api/v1/matches/streams")).andExpect(status().isOk()).andExpect(jsonPath(mine).isEmpty());
+        setStatus(id, MatchStatus.LIVE);
+        mvc.perform(get("/api/v1/matches/streams")).andExpect(status().isOk())
+                .andExpect(jsonPath(mine + ".attribution").value("Club XI official channel"))
+                .andExpect(jsonPath(mine + ".thumbnailUrl").value("https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg"));
+        setStatus(id, MatchStatus.COMPLETED);
+        mvc.perform(get("/api/v1/matches/streams")).andExpect(jsonPath(mine).isEmpty());
+    }
+
+    @Test
+    void officialLinkIsSharedByTheWholeSeriesAndOnlyOfficialSitesAreAccepted() throws Exception {
+        String admin = testUsers.bearer(Role.ADMIN);
+        String path = "/api/v1/admin/matches/" + id + "/watch-link";
+        String hotstar = "{\"url\":\"https://www.hotstar.com/in/sports/cricket\"}";
+        // no series yet
+        mvc.perform(put(path).header("Authorization", admin).contentType(MediaType.APPLICATION_JSON).content(hotstar))
+                .andExpect(status().isBadRequest());
+
+        Tournament series = new Tournament();
+        series.setName("Watch link series " + id);
+        series.setFormat(MatchFormat.T20);
+        series = tournaments.save(series);
+        long first = id;
+        match();
+        long second = id;
+        for (long m : new long[]{first, second}) {
+            Match row = matches.findById(m).orElseThrow();
+            row.setTournament(series);
+            matches.save(row);
+        }
+        mvc.perform(put(path).header("Authorization", testUsers.bearer(Role.USER))
+                .contentType(MediaType.APPLICATION_JSON).content(hotstar)).andExpect(status().isForbidden());
+        for (String bad : new String[]{"https://free-cricket.example/live", "http://www.hotstar.com/in",
+                "https://hotstar.com.evil.example/", "https://nothotstar.com/", "javascript:alert(1)"}) {
+            mvc.perform(put(path).header("Authorization", admin).contentType(MediaType.APPLICATION_JSON)
+                    .content("{\"url\":\"" + bad + "\"}")).andExpect(status().isBadRequest());
+        }
+        mvc.perform(put(path).header("Authorization", admin).contentType(MediaType.APPLICATION_JSON).content(hotstar))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.name").value("JioHotstar"));
+        mvc.perform(get("/api/v1/matches/" + second + "/video")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.available").value(false))
+                .andExpect(jsonPath("$.officialLink.name").value("JioHotstar"))
+                .andExpect(jsonPath("$.officialLink.url").value("https://www.hotstar.com/in/sports/cricket"));
+        mvc.perform(delete(path).header("Authorization", admin)).andExpect(status().isNoContent());
+        mvc.perform(get("/api/v1/matches/" + second + "/video")).andExpect(jsonPath("$.officialLink").doesNotExist());
+    }
+
+    private void setStatus(long matchId, MatchStatus status) {
+        Match row = matches.findById(matchId).orElseThrow();
+        row.setStatus(status);
+        matches.save(row);
     }
 }

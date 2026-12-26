@@ -13,7 +13,7 @@ export default function FreeStreams() {
   useVisibleInterval(() => streams.refresh(), 60_000)
   if (!streams.data?.length) return null
   return (
-    <Card title="Free live streams" action={<span className="text-xs text-muted">Official streams, free to watch</span>}>
+    <Card title="Free live streams" action={<span className="text-xs text-muted">Official streams that play here</span>}>
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
         {streams.data.map(({ match, attribution, thumbnailUrl }) => (
           <Link key={match.id} to={`/matches/${match.id}/live`} className="kb-card group overflow-hidden bg-panel ring-1 ring-line transition hover:ring-accent/60">

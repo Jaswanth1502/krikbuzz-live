@@ -81,7 +81,13 @@ export default function MatchDetailsPage() {
           <div className="flex flex-col items-center gap-2 py-6 text-center text-sm">
             <PlayCircle className="h-8 w-8 text-accent-text" aria-hidden="true" />
             <span>Live video from {video.data.stream.attribution}.</span>
-            <Link to="live" className="font-semibold text-accent-text">Watch on the Live tab</Link>
+            <Link to="live" className="font-semibold text-accent-text">Watch and chat with fans</Link>
+          </div>
+        ) : video.data?.officialLink && match.status !== 'COMPLETED' && match.status !== 'ABANDONED' ? (
+          <div className="flex flex-col items-center gap-2 py-6 text-center text-sm">
+            <PlayCircle className="h-8 w-8 text-accent-text" aria-hidden="true" />
+            <span>This match is on {video.data.officialLink.name}.</span>
+            <Link to="live" className="font-semibold text-accent-text">Watch and chat with fans</Link>
           </div>
         ) : (
           <div className="flex flex-col items-center gap-2 py-6 text-center text-sm text-muted">

@@ -74,9 +74,12 @@ Delivery payload: `{kind:"DELIVERY", bowlerId, strikerId, nonStrikerId, batRuns,
 |---|---|---|
 | GET | `/api/v1/players/{id}/stats` | `{playerId, matches, batting{innings, runs, balls, outs, fours, sixes, highest, average, strikeRate}, bowling{innings, balls, runs, wickets, economy, average, best}, recentBatting[], recentBowling[], dataNote}` from stored deliveries |
 | GET | `/api/v1/players/{id}/projection?battingPosition=4` | `{available, note, batting{metric, expected, testMae, modelVersion}, bowling{…}}`; `available:false` when the ML service is off |
-| GET | `/api/v1/matches/{id}/video` | `{available, provider:"licensed-link", message, stream}`; `stream` is `{kind: YOUTUBE\|HLS, embedUrl, attribution}` or null. Public |
+| GET | `/api/v1/matches/{id}/video` | `{available, provider:"licensed-link", message, stream, officialLink}`; `stream` is `{kind: YOUTUBE\|HLS, embedUrl, attribution}` or null; `officialLink` is `{name, url}` of the official broadcaster for the match's series, or null. Public |
+| GET | `/api/v1/matches/streams` | `[{match, attribution, thumbnailUrl}]`: up to 12 matches in play that have a stream attached. Public |
 | PUT | `/api/v1/admin/matches/{id}/video` | ADMIN. Body `{url, attribution, rightsConfirmed:true}`. `url` is a YouTube watch / live / youtu.be / embed link (stored as a `youtube-nocookie.com` embed) or an https `.m3u8` playlist. 400 if the link is not one of those or `rightsConfirmed` is not true. Records who confirmed the rights and when |
 | DELETE | `/api/v1/admin/matches/{id}/video` | ADMIN. Removes the stream; 204 |
+| PUT | `/api/v1/admin/matches/{id}/watch-link` | ADMIN. Body `{url}`. Saves the official broadcaster page for the match's whole series. Only https links to JioHotstar, FanCode, Sony LIV or Prime Video; 400 otherwise or if the match has no series |
+| DELETE | `/api/v1/admin/matches/{id}/watch-link` | ADMIN. Removes it for the series; 204 |
 
 ## Predictions and leaderboard
 
