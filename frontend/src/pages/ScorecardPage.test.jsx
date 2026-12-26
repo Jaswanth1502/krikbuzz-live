@@ -86,11 +86,11 @@ describe('ScorecardPage for a finished match of any team', () => {
   }
   const sixers = { inning: 'Sydney Sixers Inning 1', runs: 150, wickets: 8, overs: '20', extras: 7 }
   const scorchers = { inning: 'Perth Scorchers Inning 1', runs: 162, wickets: 6, overs: '20', extras: 9 }
-  const titles = () => screen.getAllByRole('heading').map((h) => h.textContent)
+  const titles = () => screen.getAllByRole('tab').map((h) => h.textContent)
 
   beforeEach(() => useAuthStore.setState({ user: null }))
 
-  it('shows every innings at once in batting order with extras and target', async () => {
+  it('has a tab per innings in batting order, with extras, total and target', async () => {
     matchApi.scorecard.mockResolvedValue({
       available: true, finalCard: true, updatedAt: '2026-12-26T12:00:00Z',
       innings: [
@@ -100,18 +100,21 @@ describe('ScorecardPage for a finished match of any team', () => {
       ],
     })
     renderScorecard(finished)
-    expect(await screen.findByText('Batter One')).toBeInTheDocument()
-    expect(screen.getByText('Batter Three')).toBeInTheDocument()
-    expect(titles()).toEqual(['Perth Scorchers · 162/6 (20 ov)', 'Sydney Sixers · 150/8 (20 ov)'])
-    expect(screen.getByText('Extras 7 (wd 3, nb 1) · Target 163')).toBeInTheDocument()
-    expect(screen.queryByRole('button')).not.toBeInTheDocument()
+    expect(await screen.findByText('Batter Three')).toBeInTheDocument()
+    expect(screen.queryByText('Batter One')).not.toBeInTheDocument()
+    expect(titles()).toEqual(['Perth Scorchers162/6(20 ov)', 'Sydney Sixers150/8(20 ov)'])
+    fireEvent.click(screen.getByRole('tab', { name: /Sydney Sixers/ }))
+    expect(screen.getByText('Batter One').closest('td')).toHaveTextContent('Batter Oneb Bowler Two')
+    expect(screen.getByText('wd 3, nb 1')).toBeInTheDocument()
+    expect(screen.getByText('20 ov · RR 7.50 · Target 163')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /scorecard/i })).not.toBeInTheDocument()
   })
 
-  it('shows a card per innings with team names while figures are not loaded', async () => {
+  it('shows the totals with team names while figures are not loaded', async () => {
     matchApi.scorecard.mockResolvedValue({ available: false, note: 'Not loaded yet.', innings: [] })
     renderScorecard(finished, [sixers, scorchers])
     expect(await screen.findByText('Not loaded yet.')).toBeInTheDocument()
-    expect(titles()).toEqual(['Perth Scorchers · 162/6 (20 ov)', 'Sydney Sixers · 150/8 (20 ov)'])
+    expect(titles()).toEqual(['Perth Scorchers162/6(20 ov)', 'Sydney Sixers150/8(20 ov)'])
     expect(screen.queryByText(/Inning 1/)).not.toBeInTheDocument()
   })
 })
