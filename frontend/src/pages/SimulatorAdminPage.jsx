@@ -2,8 +2,9 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Pause, Play, SkipForward, Users } from 'lucide-react'
 import { AsyncBlock, Button, Card, ErrorState, Field, inputClass } from '../components/ui.jsx'
-import { StatusPill } from '../components/MatchBadges.jsx'
+import { MatchStatus } from '../components/MatchBadges.jsx'
 import useAsync from '../hooks/useAsync.js'
+import useVisibleInterval from '../hooks/useVisibleInterval.js'
 import { matchApi, simulatorApi, teamsApi } from '../services/api.js'
 import { errorMessage } from '../services/apiClient.js'
 
@@ -12,6 +13,7 @@ const EMPTY = { homeTeamId: '', awayTeamId: '', format: 'T20', oversPerInnings: 
 export default function SimulatorAdminPage() {
   const teams = useAsync(() => teamsApi.list({ size: 200, sort: 'name' }), [])
   const sims = useAsync(() => matchApi.list({ source: 'SIMULATED', size: 20, sort: 'id,desc' }), [])
+  useVisibleInterval(sims.refresh, 10_000) // matches finish on their own
   const [form, setForm] = useState(EMPTY)
   const [msg, setMsg] = useState(null)
   const [busy, setBusy] = useState(false)
@@ -23,7 +25,7 @@ export default function SimulatorAdminPage() {
     try {
       const r = await fn()
       setMsg({ ok: true, text: typeof okText === 'function' ? okText(r) : okText })
-      sims.reload()
+      sims.refresh()
       return r
     } catch (e) {
       setMsg({ ok: false, text: errorMessage(e) })
@@ -95,7 +97,7 @@ export default function SimulatorAdminPage() {
                   #{m.id} {m.homeTeam.shortName} v {m.awayTeam.shortName} · {m.format}{m.oversPerInnings ? ` ${m.oversPerInnings} ov` : ''}
                   {m.resultText && <span className="text-muted"> · {m.resultText}</span>}
                 </Link>
-                <StatusPill status={m.status} />
+                <MatchStatus match={m} />
                 {m.status === 'SCHEDULED' && <Button variant="ghost" disabled={busy} onClick={() => act(() => simulatorApi.start(m.id), `Match #${m.id} started.`)}><Play className="h-4 w-4" />Start</Button>}
                 {m.status === 'LIVE' && <Button variant="ghost" disabled={busy} onClick={() => act(() => simulatorApi.pause(m.id), `Match #${m.id} paused.`)}><Pause className="h-4 w-4" />Pause</Button>}
                 {m.status === 'PAUSED' && <Button variant="ghost" disabled={busy} onClick={() => act(() => simulatorApi.resume(m.id), `Match #${m.id} resumed.`)}><Play className="h-4 w-4" />Resume</Button>}

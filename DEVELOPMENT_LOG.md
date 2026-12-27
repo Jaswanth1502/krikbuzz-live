@@ -273,3 +273,14 @@
   V8 and `PlayerDirectoryImporter` load them after startup (about 1 second and 9 MB in a local PostgreSQL).
 - Search accepts full names, initials, surnames and any word order. Player pages show a Wikipedia overview, career
   tables and a "Search on Google" link. Demo players keep their page and ML projection.
+
+## 2026-12-27 — Whole-app check and polish
+- Sessions: one token refresh at a time, shared between tabs; a network failure no longer logs anyone out; the live
+  connection refreshes an expired token first.
+- Matches: friendly status labels everywhere, old fixtures that never started are hidden or listed last, real matches
+  come before demos, filters stay in the address, unknown matches show "Match not found".
+- Match pages: the Watch & chat layout has no empty gap, innings use team names, missed live events are caught up every
+  60 seconds, long chat words wrap, the active tab scrolls into view on phones.
+- Profile and leaderboard show match, team and player names instead of ids; login returns to the page you came from.
+- Verified: backend `./mvnw -B verify` (198 tests), frontend lint, tests and build, and a browser run of sign-up,
+  prediction, two-tab chat, expired session, filters and live score.

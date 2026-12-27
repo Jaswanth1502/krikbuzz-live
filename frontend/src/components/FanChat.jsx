@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import { Link } from 'react-router-dom'
 import { Send } from 'lucide-react'
+import LoginLink from './LoginLink.jsx'
 import { Button, EmptyState, ErrorState, Loading, inputClass } from './ui.jsx'
 import { chatApi } from '../services/api.js'
 import { errorMessage } from '../services/apiClient.js'
@@ -16,11 +16,12 @@ export default function FanChat({ match, fill = false }) {
   const [notice, setNotice] = useState(null)
   const [busy, setBusy] = useState(false)
   const box = useRef(null)
+  const atEnd = useRef(true)
 
   useEffect(() => {
     let cancelled = false
     const load = () => chatApi.history(match.id)
-      .then((h) => !cancelled && setMessages(h.slice().reverse()))
+      .then((h) => { if (!cancelled) { setMessages(h.slice().reverse()); setError(null) } })
       .catch((e) => !cancelled && setError(errorMessage(e)))
     load()
     const unsub = subscribe(`/topic/matches/${match.id}/chat`, (ev) => {
@@ -33,8 +34,12 @@ export default function FanChat({ match, fill = false }) {
     }
   }, [match.id])
 
-  // scroll the message box itself, never the page
-  useEffect(() => { if (box.current) box.current.scrollTop = box.current.scrollHeight }, [messages])
+  // follow new messages by scrolling the box itself, never the page, unless the fan has scrolled up to read
+  useEffect(() => { if (box.current && atEnd.current) box.current.scrollTop = box.current.scrollHeight }, [messages])
+  const onScroll = (e) => {
+    const { scrollHeight, scrollTop, clientHeight } = e.currentTarget
+    atEnd.current = scrollHeight - scrollTop - clientHeight < 60
+  }
 
   const send = async (e) => {
     e.preventDefault()
@@ -44,6 +49,7 @@ export default function FanChat({ match, fill = false }) {
     try {
       const m = await chatApi.send(match.id, text)
       setText('')
+      atEnd.current = true
       if (m.status === 'FLAGGED') setNotice({ ok: true, text: 'Your message is waiting for a moderator to review it.' })
       else setMessages((list) => (list && !list.some((x) => x.id === m.id) ? [...list, m] : list))
     } catch (err) {
@@ -63,7 +69,7 @@ export default function FanChat({ match, fill = false }) {
         {error && <ErrorState message={error} />}
         {!messages && !error && <Loading />}
         {messages && (
-          <div ref={box} className={`space-y-3 overflow-y-auto pr-1 ${fill ? 'min-h-0 flex-1' : 'h-[26rem]'}`} aria-live="polite">
+          <div ref={box} onScroll={onScroll} className={`space-y-3 overflow-y-auto pr-1 ${fill ? 'min-h-0 flex-1' : 'h-[26rem]'}`} aria-live="polite">
             {messages.length === 0 && <EmptyState>No messages yet. Start the conversation!</EmptyState>}
             {messages.map((m) => {
               const mine = m.userId === user?.id
@@ -79,7 +85,7 @@ export default function FanChat({ match, fill = false }) {
                     <div className="text-xs text-muted">
                       <span className="font-semibold text-soft">{mine ? 'You' : who}</span> · {new Date(m.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                     </div>
-                    <p className={`mt-0.5 inline-block break-words rounded-lg px-3 py-1.5 text-left ${mine ? 'bg-accent text-on-accent' : 'bg-raised'}`}>{m.content}</p>
+                    <p className={`mt-0.5 inline-block max-w-full rounded-lg text-left [overflow-wrap:anywhere] px-3 py-1.5 ${mine ? 'bg-accent text-on-accent' : 'bg-raised'}`}>{m.content}</p>
                   </div>
                 </div>
               )
@@ -91,7 +97,7 @@ export default function FanChat({ match, fill = false }) {
             <input aria-label="Message" className={inputClass} value={text} maxLength={500} onChange={(e) => setText(e.target.value)} placeholder="Say something about the match…" />
             <Button type="submit" disabled={busy || !text.trim()} aria-label="Send"><Send className="h-4 w-4" /></Button>
           </form>
-        ) : <p className="mt-3 text-sm text-soft"><Link to="/login" className="text-accent-text underline">Log in</Link> to chat. Links are not allowed; keep it friendly.</p>}
+        ) : <p className="mt-3 text-sm text-soft"><LoginLink /> to chat. Links are not allowed; keep it friendly.</p>}
         {notice && <p className={`mt-2 text-sm ${notice.ok ? 'text-warn' : 'text-danger'}`}>{notice.text}</p>}
       </div>
     </section>

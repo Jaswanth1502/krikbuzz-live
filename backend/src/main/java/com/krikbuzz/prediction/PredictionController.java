@@ -2,6 +2,7 @@ package com.krikbuzz.prediction;
 
 import com.krikbuzz.auth.CurrentUser;
 import com.krikbuzz.prediction.PredictionDtos.CrowdSummary;
+import com.krikbuzz.prediction.PredictionDtos.PredictionHistoryItem;
 import com.krikbuzz.prediction.PredictionDtos.PredictionRequest;
 import com.krikbuzz.prediction.PredictionDtos.PredictionResponse;
 import jakarta.validation.Valid;
@@ -45,7 +46,7 @@ public class PredictionController {
     }
 
     @GetMapping("/api/v1/users/me/predictions")
-    public Page<PredictionResponse> history(@AuthenticationPrincipal Jwt jwt, @PageableDefault(size = 20) Pageable pageable) {
+    public Page<PredictionHistoryItem> history(@AuthenticationPrincipal Jwt jwt, @PageableDefault(size = 20) Pageable pageable) {
         return service.history(CurrentUser.id(jwt), pageable);
     }
 }

@@ -7,6 +7,10 @@ import { authApi, leaderboardApi, predictionApi } from '../services/api.js'
 import { errorMessage } from '../services/apiClient.js'
 import { useAuthStore } from '../store/authStore.js'
 
+const TYPE_LABEL = {
+  MATCH_WINNER: 'Winner', TOP_SCORER: 'Top scorer', TOP_WICKET_TAKER: 'Top wickets', FIRST_INNINGS_SCORE: '1st innings',
+}
+
 export default function ProfilePage() {
   const { user, setUser } = useAuthStore()
   const me = useAsync(() => authApi.me(), [])
@@ -34,8 +38,8 @@ export default function ProfilePage() {
           {me.data && (
             <div className="space-y-3 text-sm">
               <p><span className="text-muted">Username</span> {me.data.username}</p>
-              <p><span className="text-muted">Email</span> {me.data.email}</p>
-              <p><span className="text-muted">Role</span> {me.data.role}</p>
+              <p className="[overflow-wrap:anywhere]"><span className="text-muted">Email</span> {me.data.email}</p>
+              {me.data.role === 'ADMIN' && <p><span className="text-muted">Role</span> Admin</p>}
               <p><span className="text-muted">Member since</span> {new Date(me.data.createdAt).toLocaleDateString()}</p>
               {rank.data?.me && <p><span className="text-muted">Global rank</span> #{rank.data.me.rank} · {rank.data.me.points} pts</p>}
               <form onSubmit={save} className="space-y-2 pt-2">
@@ -56,8 +60,8 @@ export default function ProfilePage() {
             <tbody>
               {history.data?.content?.map((p) => (
                 <tr key={p.id} className="border-t border-line">
-                  <td className="py-1.5"><Link to={`/matches/${p.matchId}/predictions`} className="text-accent-text">#{p.matchId}</Link></td>
-                  <td>{p.type.replace(/_/g, ' ').toLowerCase()}</td><td>{p.value}</td>
+                  <td className="py-1.5 pr-2"><Link to={`/matches/${p.matchId}/predictions`} className="text-accent-text">{p.homeTeam} v {p.awayTeam}</Link></td>
+                  <td className="pr-2">{TYPE_LABEL[p.type]}</td><td className="pr-2 break-words">{p.valueLabel}</td>
                   <td><Pill tone={p.status === 'WON' ? 'good' : p.status === 'LOST' ? 'bad' : 'neutral'}>{p.status}</Pill></td>
                   <td className="text-right">{p.pointsAwarded ?? 0}</td>
                 </tr>

@@ -1,6 +1,6 @@
 import { Link } from 'react-router-dom'
 import { MessageCircle, Play } from 'lucide-react'
-import { StatusPill } from './MatchBadges.jsx'
+import { MatchStatus } from './MatchBadges.jsx'
 import { Card } from './ui.jsx'
 import useAsync from '../hooks/useAsync.js'
 import useVisibleInterval from '../hooks/useVisibleInterval.js'
@@ -22,7 +22,7 @@ export default function FreeStreams() {
               <span className="absolute inset-0 grid place-items-center">
                 <span className="grid h-12 w-12 place-items-center rounded-full bg-black/70 text-white"><Play className="ml-0.5 h-6 w-6 fill-current" aria-hidden="true" /></span>
               </span>
-              <span className="absolute left-2 top-2"><StatusPill status={match.status} /></span>
+              <span className="absolute left-2 top-2"><MatchStatus match={match} /></span>
             </div>
             <div className="space-y-1.5 p-3 text-sm">
               {[match.homeTeam, match.awayTeam].map((t) => {

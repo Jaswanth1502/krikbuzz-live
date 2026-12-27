@@ -120,7 +120,10 @@ class PredictionIntegrationTest {
 
         mvc.perform(get("/api/v1/users/me/predictions").header("Authorization", b))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.content.length()").value(2));
+                .andExpect(jsonPath("$.content.length()").value(2))
+                .andExpect(jsonPath("$.content[?(@.type == 'FIRST_INNINGS_SCORE')].valueLabel").value("45 runs"))
+                .andExpect(jsonPath("$.content[?(@.type == 'MATCH_WINNER')].valueLabel")
+                        .value(matches.findWithTeamsById(matchId).orElseThrow().getAwayTeam().getName()));
         mvc.perform(get("/api/v1/leaderboard?scope=GLOBAL")).andExpect(status().isOk())
                 .andExpect(jsonPath("$.rows").isArray());
         mvc.perform(get("/api/v1/leaderboard?scope=MATCH")).andExpect(status().isBadRequest());

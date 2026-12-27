@@ -15,6 +15,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
 
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -126,24 +127,28 @@ class MatchCategoryIntegrationTest {
         Match doneNew = saveMatch("cat-test-done-new", a, b, tr, MatchFormat.T20, MatchStatus.COMPLETED,
                 MatchCategory.LEAGUES, Instant.parse("2026-12-24T10:00:00Z"));
         Match schedLate = saveMatch("cat-test-sched-late", a, b, tr, MatchFormat.T20, MatchStatus.SCHEDULED,
-                MatchCategory.LEAGUES, Instant.parse("2026-12-30T10:00:00Z"));
+                MatchCategory.LEAGUES, Instant.now().plus(3, ChronoUnit.DAYS));
         Match schedSoon = saveMatch("cat-test-sched-soon", a, b, tr, MatchFormat.T20, MatchStatus.SCHEDULED,
-                MatchCategory.LEAGUES, Instant.parse("2026-12-27T10:00:00Z"));
+                MatchCategory.LEAGUES, Instant.now().plus(1, ChronoUnit.DAYS));
+        // the feed never sent a result for this one, so it must not lead the upcoming matches
+        Match schedStale = saveMatch("cat-test-sched-stale", a, b, tr, MatchFormat.T20, MatchStatus.SCHEDULED,
+                MatchCategory.LEAGUES, Instant.now().minus(5, ChronoUnit.DAYS));
         Match live = saveMatch("cat-test-live", a, b, tr, MatchFormat.T20, MatchStatus.LIVE,
                 MatchCategory.LEAGUES, Instant.parse("2026-12-26T08:00:00Z"));
 
         // Page 0 (size 3): live, schedSoon, schedLate
         mvc.perform(get("/api/v1/matches?category=LEAGUES&liveFirst=true&q=Alpha Cat&page=0&size=3"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.page.totalElements").value(5))
+                .andExpect(jsonPath("$.page.totalElements").value(6))
                 .andExpect(jsonPath("$.content[0].id").value(live.getId()))
                 .andExpect(jsonPath("$.content[1].id").value(schedSoon.getId()))
                 .andExpect(jsonPath("$.content[2].id").value(schedLate.getId()));
 
-        // Page 1 (size 3): doneNew, doneOld
+        // Page 1 (size 3): doneNew, doneOld, schedStale
         mvc.perform(get("/api/v1/matches?category=LEAGUES&liveFirst=true&q=Alpha Cat&page=1&size=3"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.content.length()").value(2))
+                .andExpect(jsonPath("$.content.length()").value(3))
+                .andExpect(jsonPath("$.content[2].id").value(schedStale.getId()))
                 .andExpect(jsonPath("$.content[0].id").value(doneNew.getId()))
                 .andExpect(jsonPath("$.content[1].id").value(doneOld.getId()));
     }

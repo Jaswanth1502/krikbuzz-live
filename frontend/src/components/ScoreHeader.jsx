@@ -1,7 +1,7 @@
 import { Calendar, MapPin } from 'lucide-react'
 import BallChip from './BallChip.jsx'
-import { SourcePill, StatusPill } from './MatchBadges.jsx'
-import { countdownText, formatGmtTime, formatMatchDateTime, formatScoreLines, isResultAwaited, isScoreDelayed, isTestAtStumps, lastUpdatedIso, runRate, scoresForTeam } from '../utils/cricket.js'
+import { MatchStatus, SourcePill } from './MatchBadges.jsx'
+import { countdownText, formatGmtTime, formatMatchDateTime, formatScoreLines, lastUpdatedIso, runRate, scoresForTeam, statusLine } from '../utils/cricket.js'
 
 /** The premium scoreboard strip shown on every match page. */
 export default function ScoreHeader({ live }) {
@@ -9,15 +9,11 @@ export default function ScoreHeader({ live }) {
   if (!match) return null
   const innings = state?.innings ?? []
   const current = innings[innings.length - 1]
-  const snapshot = state?.snapshot
   const tossTeamId = state?.tossWinnerTeamId ?? match.tossWinnerTeamId
   const tossDecision = state?.tossWinnerTeamId ? state.tossDecision : match.tossDecision
-  const resultText = match.resultText || state?.result?.text || snapshot?.statusText || match.statusText
+  const resultText = statusLine(match, state)
   const isUpcoming = match.status === 'SCHEDULED'
   const countdown = isUpcoming ? countdownText(match.scheduledStart) : ''
-  const resultAwaited = isResultAwaited(match)
-  const stumps = isTestAtStumps(match)
-  const delayed = isScoreDelayed(match, state)
   const updatedIso = lastUpdatedIso(match, state)
 
   const teamRow = (team) => {
@@ -33,14 +29,14 @@ export default function ScoreHeader({ live }) {
               {(team.shortName || team.name || '?').slice(0, 3)}
             </span>
           )}
-          <span className={`kb-display truncate text-xl md:text-2xl ${isWinner ? 'text-accent-text' : ''}`}>{team.name}</span>
+          <span className={`kb-display min-w-0 text-lg leading-tight [overflow-wrap:anywhere] md:text-2xl ${isWinner ? 'text-accent-text' : ''}`}>{team.name}</span>
         </div>
-        <span className="kb-display shrink-0 text-2xl tabular-nums md:text-4xl">
+        <span className="kb-display shrink-0 text-right text-2xl tabular-nums md:text-4xl">
           {score ? (
             <>
               {score.primary}
               {score.overs && (
-                <span className="ml-2 font-sans text-sm font-medium normal-case not-italic tracking-normal text-muted">
+                <span className="block font-sans text-xs font-medium sm:ml-2 sm:inline sm:text-sm normal-case not-italic tracking-normal text-muted">
                   ({score.overs})
                 </span>
               )}
@@ -54,10 +50,10 @@ export default function ScoreHeader({ live }) {
   return (
     <div className="kb-card bg-panel p-4 ring-1 ring-line md:p-5">
       <div className="mb-3 flex flex-wrap items-center gap-2 text-xs text-muted">
-        <StatusPill status={match.status} delayed={delayed} resultAwaited={resultAwaited} stumps={stumps} />
+        <MatchStatus match={match} state={state} />
         <SourcePill source={match.source} />
         <span>{match.format}{match.oversPerInnings ? ` · ${match.oversPerInnings} overs` : ''}</span>
-        {match.tournament && <span className="font-medium text-soft">· {match.tournament.name}</span>}
+        {match.tournament && <span className="font-medium text-soft">{match.tournament.name}</span>}
       </div>
       <div className="space-y-2.5">
         {teamRow(match.homeTeam)}

@@ -88,7 +88,7 @@ Delivery payload: `{kind:"DELIVERY", bowlerId, strikerId, nonStrikerId, batRuns,
 | PUT | `/api/v1/matches/{id}/predictions/{type}` | user | `{value}`; type ∈ MATCH_WINNER (team id), TOP_SCORER / TOP_WICKET_TAKER (player id, simulated only), FIRST_INNINGS_SCORE (runs; simulated and real limited-overs matches). 409 once locked |
 | GET | `/api/v1/matches/{id}/predictions/me` | user | your predictions for the match |
 | GET | `/api/v1/matches/{id}/predictions/summary` | public | `{matchId, open, matchWinner: [{value, votes}]}` |
-| GET | `/api/v1/users/me/predictions` | user | paged history |
+| GET | `/api/v1/users/me/predictions` | user | paged history with `homeTeam`, `awayTeam` and a readable `valueLabel` for each prediction |
 | GET | `/api/v1/leaderboard?scope=GLOBAL\|MATCH\|TOURNAMENT&ref=&page=&size=` | public (token adds `me`) | `{scope, ref, totalEntries, page, size, rows: [{rank, userId, username, displayName, points, correct, total}], me}` |
 
 `PredictionResponse`: `{id, matchId, type, value, status (OPEN, LOCKED, WON, LOST, VOID), pointsAwarded, lockedAt, settledAt, createdAt}`

@@ -24,6 +24,7 @@ import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -43,6 +44,8 @@ public class MatchService {
             MatchCategory.WOMEN,
             MatchCategory.OTHER
     );
+
+    private static final Duration STALE_SCHEDULED_AFTER = Duration.ofHours(12);
 
     private final MatchRepository matches;
     private final MatchStateRepository states;
@@ -142,9 +145,11 @@ public class MatchService {
     /**
      * Orders LIVE/PAUSED/INNINGS_BREAK first (0), SCHEDULED next (1, soonest first),
      * COMPLETED/ABANDONED last (2, newest first), with {@code id} ascending as tie-breaker.
+     * A SCHEDULED match whose start is long past never got its result from the feed, so it goes to the very end (3).
      * Skipped on count queries.
      */
     private static Specification<Match> liveFirstOrder() {
+        Instant longPast = Instant.now().minus(STALE_SCHEDULED_AFTER);
         return (root, query, cb) -> {
             Class<?> rt = query.getResultType();
             if (rt == Long.class || rt == long.class) {
@@ -153,6 +158,8 @@ public class MatchService {
             var status = root.get("status");
             Expression<Integer> statusRank = cb.<Integer>selectCase()
                     .when(status.in(MatchStatus.LIVE, MatchStatus.PAUSED, MatchStatus.INNINGS_BREAK), 0)
+                    .when(cb.and(cb.equal(status, MatchStatus.SCHEDULED),
+                            cb.lessThan(root.<Instant>get("scheduledStart"), longPast)), 3)
                     .when(cb.equal(status, MatchStatus.SCHEDULED), 1)
                     .otherwise(2);
 

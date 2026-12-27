@@ -11,6 +11,7 @@ export default function AdminDashboardPage() {
   const cd = useAsync(() => adminApi.cricketData(), [])
   const ai = useAsync(() => aiApi.status(), [])
   const [sync, setSync] = useState(null)
+  const [chatError, setChatError] = useState(null)
 
   const runSync = async () => {
     setSync({ loading: true })
@@ -23,13 +24,13 @@ export default function AdminDashboardPage() {
   }
 
   const moderate = async (id, action) => {
+    setChatError(null)
     try {
       if (action === 'hide') await adminApi.hideMessage(id, 'Removed by moderator')
       else await adminApi.approveMessage(id)
-      flagged.reload()
+      flagged.refresh()
     } catch (e) {
-      flagged.setData(flagged.data) // keep list
-      alert(errorMessage(e)) // eslint-disable-line no-alert
+      setChatError(errorMessage(e))
     }
   }
 
@@ -67,12 +68,13 @@ export default function AdminDashboardPage() {
         </Card>
       </div>
       <Card title="Flagged chat messages">
+        {chatError && <ErrorState message={chatError} />}
         <AsyncBlock loading={flagged.loading} error={flagged.error} onRetry={flagged.reload} empty={!flagged.data?.length} emptyText="Nothing waiting for review.">
           <ul className="divide-y divide-line text-sm">
             {flagged.data?.map((m) => (
               <li key={m.id} className="flex flex-wrap items-center gap-3 py-2">
                 <div className="min-w-0 flex-1">
-                  <p>{m.content}</p>
+                  <p className="[overflow-wrap:anywhere]">{m.content}</p>
                   <p className="text-xs text-muted">{m.username} · match #{m.matchId} · {m.moderationReason}</p>
                 </div>
                 <Button variant="ghost" onClick={() => moderate(m.id, 'approve')}>Approve</Button>

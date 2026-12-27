@@ -147,7 +147,7 @@ function SnapshotCharts({ match, innings, colors }) {
 /** Final totals side by side, for matches the app did not follow while they were live. */
 function TotalsCharts({ match, lines, colors }) {
   const rows = lines.map((l) => ({
-    inning: l.displayLabel.replace(/ Inning 1$/i, ''),
+    inning: l.displayLabel.replace(/ Inning 1$/i, '').replace(/ Inning (\d+)$/i, ' (2nd inns)'),
     runs: l.runs,
     runRate: Number(snapshotRunRate(l.runs, l.overs)) || 0,
     color: l.team?.id === match.awayTeam.id ? colors.away : colors.home,
@@ -443,7 +443,7 @@ function ProviderScorecardAnalytics({ match, state, events, win, colors, user, i
             {breakdown.map((b) => (
               <div key={b.inning} className="space-y-1.5 rounded-xl bg-raised p-3.5 ring-1 ring-line text-sm">
                 <div className="font-semibold text-accent-text">{b.team}</div>
-                <div className="kb-display text-2xl tabular-nums">{b.score} <span className="font-sans text-xs font-normal text-muted">({b.overs} ov · RR {b.rr})</span></div>
+                <div className="kb-display text-2xl tabular-nums">{b.score} <span className="font-sans text-xs font-normal normal-case not-italic text-muted">({b.overs} ov · RR {b.rr})</span></div>
                 <div className="text-xs text-soft">
                   4s: <strong>{b.fours}</strong> · 6s: <strong>{b.sixes}</strong> · Boundary %: <strong>{b.boundaryPct}%</strong>
                 </div>
