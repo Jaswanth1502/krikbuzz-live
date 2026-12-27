@@ -6,6 +6,7 @@ import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
+import org.springframework.web.client.RestClientResponseException;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -33,8 +34,20 @@ public class MlClient {
     }
 
     public static class MlUnavailableException extends RuntimeException {
+        private final boolean temporary;
+
         public MlUnavailableException(String message) {
+            this(message, false);
+        }
+
+        public MlUnavailableException(String message, boolean temporary) {
             super(message);
+            this.temporary = temporary;
+        }
+
+        /** True when the service may answer soon, for example while a free host wakes it up. */
+        public boolean temporary() {
+            return temporary;
         }
     }
 
@@ -57,7 +70,7 @@ public class MlClient {
             return new Projection(r.path("metric").asText(), r.get("expected").asDouble(), r.path("testMae").asDouble(),
                     r.path("modelVersion").asText());
         } catch (RestClientException e) {
-            throw new MlUnavailableException("ML service call failed: " + e.getClass().getSimpleName());
+            throw failed(e);
         }
     }
 
@@ -84,7 +97,13 @@ public class MlClient {
             return new WinProbability(r.get("battingTeamWinProbability").asDouble(), r.path("modelVersion").asText(),
                     r.path("evaluated").asBoolean(false));
         } catch (RestClientException e) {
-            throw new MlUnavailableException("ML service call failed: " + e.getClass().getSimpleName());
+            throw failed(e);
         }
+    }
+
+    private static MlUnavailableException failed(RestClientException e) {
+        boolean refused = e instanceof RestClientResponseException r && r.getStatusCode().is4xxClientError()
+                && r.getStatusCode().value() != 429;
+        return new MlUnavailableException("ML service call failed: " + e.getClass().getSimpleName(), !refused);
     }
 }

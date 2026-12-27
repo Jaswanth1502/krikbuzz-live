@@ -28,13 +28,15 @@ public class CricketDataAdminController {
     }
 
     public record Status(boolean configured, boolean pollingEnabled, String baseUrl, int dailyLimit,
-                         int automaticBudget, ApiUsageService.UsageSnapshot usageToday) {
+                         int automaticBudget, ApiUsageService.UsageSnapshot usageToday,
+                         ScorecardService.RefreshAllowance scorecards) {
     }
 
     @GetMapping
     public Status status() {
         return new Status(props.isConfigured(), props.pollingEnabled(), props.baseUrl(), props.dailyLimit(),
-                props.automaticBudget(), usage.today(CricketDataClient.PROVIDER));
+                props.automaticBudget(), usage.today(CricketDataClient.PROVIDER),
+                scorecards.allowance());
     }
 
     @PostMapping("/sync")

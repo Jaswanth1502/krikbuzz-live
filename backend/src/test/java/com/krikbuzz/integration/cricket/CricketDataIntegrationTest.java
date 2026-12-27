@@ -438,8 +438,49 @@ class CricketDataIntegrationTest {
         // an empty answer later never removes the saved card
         String ext = jdbc.queryForObject("SELECT external_id FROM matches WHERE id = ?", String.class, id);
         STUB.enqueue(200, "{\"status\":\"success\",\"data\":{\"id\":\"x\",\"scorecard\":[]}}");
-        assertThat(scorecards.fetchForAdmin(ext).available()).isTrue();
+        assertThat(scorecards.fetch(matches.findById(id).orElseThrow(), CricketProvider.RequestPriority.MANUAL).available()).isTrue();
         assertThat(savedCards(true)).isEqualTo(1);
+        jdbc.update("DELETE FROM matches WHERE source = 'CRICKETDATA'");
+        jdbc.update("DELETE FROM tournaments WHERE id = ?", series);
+    }
+
+    @Test
+    void adminsRefreshScorecardsUntilTheDaysRequestsAreUsedAndFinalCardsAreFree() throws Exception {
+        twoMatches("COMPLETED", "COMPLETED");
+        var ids = jdbc.queryForList("SELECT external_id FROM matches WHERE source = 'CRICKETDATA' ORDER BY id", String.class);
+        jdbc.update("UPDATE api_usage SET request_count = 50");
+        assertThat(scorecards.allowance().refreshesLeft()).isEqualTo(5);
+
+        for (int i = 0; i < 4; i++) {
+            STUB.enqueue(200, card(",\"matchEnded\":false", 10));
+            assertThat(scorecards.fetchForAdmin(ids.get(0)).available()).isTrue();
+        }
+        STUB.enqueue(200, card(",\"matchEnded\":true", 10));
+        scorecards.fetchForAdmin(ids.get(0));
+        assertThat(scorecards.allowance().refreshesLeft()).isZero();
+
+        int requests = STUB.requests().size();
+        assertThat(scorecards.fetchForAdmin(ids.get(0)).finalCard()).isTrue();
+        mvc.perform(post("/api/v1/admin/integrations/cricketdata/matches/" + ids.get(1) + "/scorecard/sync")
+                        .header("Authorization", testUsers.bearer(Role.ADMIN)))
+                .andExpect(status().isTooManyRequests())
+                .andExpect(jsonPath("$.detail").value("Today's CricketData requests are used up."));
+        assertThat(STUB.requests()).hasSize(requests);
+    }
+
+    @Test
+    void adminRefreshesLeaveRequestsForLiveScores() throws Exception {
+        twoMatches("LIVE", "SCHEDULED");
+        long series = jdbc.queryForObject("""
+                INSERT INTO tournaments (name, format, external_source, external_id) VALUES ('Reserve series', 'T20', 'CRICKETDATA', 'reserve-series')
+                ON CONFLICT (external_source, external_id) DO UPDATE SET name = EXCLUDED.name RETURNING id""", Long.class);
+        jdbc.update("UPDATE matches SET tournament_id = ? WHERE source = 'CRICKETDATA'", series);
+        stateStore.markSeriesDiscoveryDone(java.util.List.of(new SeriesSelector.SeriesSummary(
+                "reserve-series", "Reserve series", null, null, null, null)), java.time.Duration.ofHours(24));
+        jdbc.update("UPDATE api_usage SET request_count = 65"); // 25 of the 90 for scores left, 10 of them kept
+
+        assertThat(scorecards.allowance().keptForLiveScores()).isEqualTo(10);
+        assertThat(scorecards.allowance().refreshesLeft()).isEqualTo(1);
         jdbc.update("DELETE FROM matches WHERE source = 'CRICKETDATA'");
         jdbc.update("DELETE FROM tournaments WHERE id = ?", series);
     }
@@ -456,7 +497,8 @@ class CricketDataIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.configured").value(true))
                 .andExpect(jsonPath("$.dailyLimit").value(100))
-                .andExpect(jsonPath("$.automaticBudget").value(90));
+                .andExpect(jsonPath("$.automaticBudget").value(90))
+                .andExpect(jsonPath("$.scorecards.refreshesLeft").value(10));
         stateStore.markSeriesDiscoveryDone(java.util.List.of(), java.time.Duration.ofHours(24));
         STUB.enqueue(200, fixture());
         STUB.enqueue(200, "{\"status\":\"success\",\"data\":[]}");

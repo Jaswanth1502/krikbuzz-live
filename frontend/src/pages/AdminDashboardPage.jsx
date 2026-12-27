@@ -49,6 +49,7 @@ export default function AdminDashboardPage() {
                   {' '}<Pill>{cd.data.pollingEnabled ? 'Polling on' : 'Polling off'}</Pill></p>
                 <p>Requests today: {cd.data.usageToday?.requestsMade ?? 0} of {cd.data.dailyLimit} ({cd.data.automaticBudget} for automatic polling)</p>
                 {cd.data.usageToday?.providerHitsToday != null && <p>Provider reports {cd.data.usageToday.providerHitsToday}/{cd.data.usageToday.providerHitsLimit} hits</p>}
+                {cd.data.scorecards && <p>Scorecard refreshes left today: {cd.data.scorecards.refreshesLeft}. CricketData charges {cd.data.scorecards.cost} requests for each one.</p>}
                 <Button variant="ghost" onClick={runSync} disabled={!cd.data.configured || sync?.loading}>{sync?.loading ? 'Syncing…' : 'Sync current matches now'}</Button>
                 {sync?.data && <p className="text-accent-text">Received {sync.data.received}, created {sync.data.created}, updated {sync.data.updated}, skipped {sync.data.skipped}.</p>}
                 {sync?.error && <ErrorState message={sync.error} />}

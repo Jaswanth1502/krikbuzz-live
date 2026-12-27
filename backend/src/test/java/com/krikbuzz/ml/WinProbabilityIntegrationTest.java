@@ -29,6 +29,7 @@ import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -43,6 +44,8 @@ class WinProbabilityIntegrationTest {
     static final HttpServer STUB;
     static final List<JsonNode> REQUESTS = new CopyOnWriteArrayList<>();
     static final ObjectMapper M = new ObjectMapper();
+    /** Calls answered like a sleeping free host: a web page or 502 instead of a result. */
+    static final AtomicInteger ASLEEP = new AtomicInteger();
 
     static {
         try {
@@ -52,6 +55,16 @@ class WinProbabilityIntegrationTest {
         }
         STUB.createContext("/v1/win-probability", ex -> {
             JsonNode req = M.readTree(ex.getRequestBody());
+            int asleep = ASLEEP.getAndUpdate(n -> Math.max(0, n - 1));
+            if (asleep > 0) {
+                byte[] page = "<html>waking up</html>".getBytes(StandardCharsets.UTF_8);
+                ex.getResponseHeaders().add("Content-Type", "text/html");
+                ex.sendResponseHeaders(asleep % 2 == 0 ? 200 : 502, page.length);
+                try (OutputStream os = ex.getResponseBody()) {
+                    os.write(page);
+                }
+                return;
+            }
             REQUESTS.add(req);
             // stub rule: batting side's chance = 0.30 + runs/1000, so it is easy to check the home/away flip
             double p = 0.30 + req.get("runs").asInt() / 1000.0;
@@ -69,6 +82,7 @@ class WinProbabilityIntegrationTest {
     @DynamicPropertySource
     static void ml(DynamicPropertyRegistry r) {
         r.add("krikbuzz.ml.base-url", () -> "http://127.0.0.1:" + STUB.getAddress().getPort());
+        r.add("krikbuzz.ml.wake-retry-delay", () -> "20ms");
     }
 
     @AfterAll
@@ -137,6 +151,16 @@ class WinProbabilityIntegrationTest {
         importScore(ext, "Match reduced to 15 overs", new ProviderMatch.InningsScore(ind.inning(), 70, 2, "8"), slDone);
         Thread.sleep(500);
         assertThat(predictions.findByMatchIdOrderByEventSequenceAsc(id)).hasSize(2);
+    }
+
+    @Test
+    void aSleepingMlServiceDoesNotLoseThePoint() throws Exception {
+        String ext = "wake-" + System.nanoTime();
+        ASLEEP.set(4);
+        importScore(ext, "Live", new ProviderMatch.InningsScore("Beta Women " + ext + " Inning 1", 100, 4, "15.0"));
+        long id = matches.findBySourceAndExternalId(MatchSource.CRICKETDATA, ext).orElseThrow().getId();
+        awaitRowsStable(id, 1);
+        assertThat(ASLEEP.get()).isZero();
     }
 
     private void importScore(String ext, String status, ProviderMatch.InningsScore... scores) {

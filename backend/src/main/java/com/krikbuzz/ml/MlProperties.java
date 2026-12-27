@@ -9,7 +9,8 @@ import java.time.Duration;
 @ConfigurationProperties(prefix = "krikbuzz.ml")
 public record MlProperties(String baseUrl,
                            @DefaultValue("2s") Duration connectTimeout,
-                           @DefaultValue("5s") Duration readTimeout) {
+                           @DefaultValue("5s") Duration readTimeout,
+                           @DefaultValue("10s") Duration wakeRetryDelay) {
 
     public boolean isEnabled() {
         return baseUrl != null && !baseUrl.isBlank();

@@ -36,7 +36,6 @@ public class CricketDataSyncStateStore {
     private static final String KEY_FOLLOWED_SERIES = "cricketdata:sync:followed-series";
     private static final String KEY_PENDING_SEARCHES = "cricketdata:sync:pending-searches";
     private static final String KEY_PENDING_SERIES_INFO = "cricketdata:sync:pending-series-info";
-    private static final String KEY_SCORECARD_COUNT_PREFIX = "cricketdata:scorecard:count:";
     private static final String KEY_SCORECARD_AUTO_PREFIX = "cricketdata:scorecard:auto-hits:";
     private static final String KEY_SCORECARD_COST = "cricketdata:scorecard:reported-cost";
 
@@ -91,11 +90,6 @@ public class CricketDataSyncStateStore {
         } catch (Exception e) {
             log.warn("Redis unavailable while saving cricScore timestamp: {}", e.getMessage());
         }
-    }
-
-    /** Limits manual scorecard refreshes per UTC day across restarts. */
-    public boolean tryReserveScorecardCall(int maxPerDay) {
-        return tryReserveDaily(KEY_SCORECARD_COUNT_PREFIX, 1, maxPerDay);
     }
 
     /** Reserves {@code hits} of the share of a UTC day that automatic scorecards may use, across restarts. */
@@ -268,7 +262,7 @@ public class CricketDataSyncStateStore {
             redis.delete(List.of(KEY_LAST_SERIES, KEY_LAST_CURRENT, KEY_LAST_CRICSCORE,
                     KEY_SERIES_BACKOFF, KEY_CURRENT_BACKOFF, KEY_FOLLOWED_SERIES,
                     KEY_PENDING_SEARCHES, KEY_PENDING_SERIES_INFO,
-                    KEY_SCORECARD_COUNT_PREFIX + day, KEY_SCORECARD_AUTO_PREFIX + day, KEY_SCORECARD_COST));
+                    KEY_SCORECARD_AUTO_PREFIX + day, KEY_SCORECARD_COST));
         } catch (Exception ignored) { }
     }
 

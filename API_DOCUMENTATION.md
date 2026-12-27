@@ -174,7 +174,7 @@ Backend: `GET /api/v1/matches/{id}/win-probability` (public) → `{available, no
 
 | Method | Path | Notes |
 |---|---|---|
-| GET | `/api/v1/admin/integrations/cricketdata` | `{configured, pollingEnabled, baseUrl, dailyLimit, automaticBudget, usageToday{date, requestsMade, providerHitsToday, providerHitsLimit}}` |
+| GET | `/api/v1/admin/integrations/cricketdata` | `{configured, pollingEnabled, baseUrl, dailyLimit, automaticBudget, usageToday{date, requestsMade, providerHitsToday, providerHitsLimit}, scorecards{refreshesLeft, cost, keptForLiveScores, resetsAt}}` |
 | POST | `/api/v1/admin/integrations/cricketdata/matches/{externalId}/sync` | one `match_info` call for that provider match id (adds toss and winner) → `{received, created, updated, skipped}` · same errors as below |
 | POST | `/api/v1/admin/integrations/cricketdata/sync` | runs daily `/series` + `/series_info` discovery/import (if due, every 24h), `/currentMatches?offset=0` (if due, every 6h), and `/cricScore` score/status refresh → `{received, created, updated, skipped}` · 503 not configured · 429 budget used · 502 provider error |
 
