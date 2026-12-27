@@ -1,7 +1,7 @@
 import { Link } from 'react-router-dom'
 import { Calendar, MapPin } from 'lucide-react'
-import { SourcePill, StatusPill } from './MatchBadges.jsx'
-import { countdownText, formatMatchDateTime, formatScoreLines, isResultAwaited, isScoreDelayed, isTestAtStumps, lastUpdatedIso, scoresForTeam } from '../utils/cricket.js'
+import { MatchStatus, SourcePill } from './MatchBadges.jsx'
+import { countdownText, formatMatchDateTime, formatScoreLines, lastUpdatedIso, scoresForTeam, statusLine as statusLineOf } from '../utils/cricket.js'
 
 function TeamLine({ match, team }) {
   const score = formatScoreLines(scoresForTeam(match, null, team))
@@ -31,12 +31,9 @@ function TeamLine({ match, team }) {
 }
 
 export default function MatchCard({ match }) {
-  const statusLine = match.resultText || match.statusText
+  const statusLine = statusLineOf(match)
   const isUpcoming = match.status === 'SCHEDULED'
   const countdown = isUpcoming ? countdownText(match.scheduledStart) : ''
-  const resultAwaited = isResultAwaited(match)
-  const stumps = isTestAtStumps(match)
-  const delayed = isScoreDelayed(match, null)
   const updatedIso = lastUpdatedIso(match, null)
 
   return (
@@ -50,7 +47,7 @@ export default function MatchCard({ match }) {
             {match.format}{match.oversPerInnings ? ` · ${match.oversPerInnings} ov` : ''}
             {match.tournament ? ` · ${match.tournament.name}` : ''}
           </span>
-          <div className="flex shrink-0 gap-1 whitespace-nowrap"><SourcePill source={match.source} /><StatusPill status={match.status} delayed={delayed} resultAwaited={resultAwaited} stumps={stumps} /></div>
+          <div className="flex shrink-0 gap-1 whitespace-nowrap"><SourcePill source={match.source} short /><MatchStatus match={match} /></div>
         </div>
 
         <div className="mt-3 space-y-2">
@@ -59,7 +56,7 @@ export default function MatchCard({ match }) {
         </div>
       </div>
 
-      <div className="mt-3 space-y-1 border-t border-line pt-2.5 text-xs">
+      <div className="mt-3 space-y-1 border-t border-line pt-2.5 text-xs empty:hidden">
         {statusLine ? (
           <div className={`font-medium ${match.status === 'LIVE' ? 'text-live' : match.status === 'COMPLETED' ? 'text-accent-text' : 'text-soft'}`}>
             {statusLine}

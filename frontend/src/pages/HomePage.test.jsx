@@ -13,7 +13,7 @@ describe('HomePage', () => {
   beforeEach(() => {
     matchApi.streams.mockResolvedValue([])
     matchApi.list.mockImplementation((p) =>
-      Promise.resolve({ content: Array.isArray(p.status) ? [match] : [], page: { totalPages: 1 } }),
+      Promise.resolve({ content: p.status.includes('LIVE') ? [match] : [], page: { totalPages: 1 } }),
     )
   })
 
@@ -24,6 +24,16 @@ describe('HomePage', () => {
     expect(screen.getByText('No upcoming matches scheduled yet.')).toBeInTheDocument()
     expect(screen.getByText('No completed matches yet.')).toBeInTheDocument()
     expect(matchApi.list).toHaveBeenCalledWith(expect.objectContaining({ status: ['LIVE', 'PAUSED', 'INNINGS_BREAK'] }))
+  })
+
+  it('leaves out old fixtures whose result never arrived', async () => {
+    const fixture = (id, name, hours) => ({ ...match, id, source: 'CRICKETDATA', status: 'SCHEDULED', homeTeam: { ...match.homeTeam, name },
+      scheduledStart: new Date(Date.now() + hours * 3_600_000).toISOString() })
+    matchApi.list.mockImplementation((p) => Promise.resolve({ content: p.status.includes('SCHEDULED') ? [fixture(1, 'Next Team', 5), fixture(2, 'Forgotten Team', -48)] : [] }))
+    renderPage()
+    expect(await screen.findByText('Next Team')).toBeInTheDocument()
+    expect(screen.getByText('Upcoming')).toBeInTheDocument()
+    expect(screen.queryByText('Forgotten Team')).not.toBeInTheDocument()
   })
 
   it('shows free official streams that open the watch and chat page', async () => {

@@ -1,11 +1,12 @@
 import { useEffect } from 'react'
-import { NavLink, Outlet, Link } from 'react-router-dom'
+import { NavLink, Outlet, Link, useLocation, useNavigationType } from 'react-router-dom'
 import { LogIn, LogOut, Radio, Shield, Trophy, User, Users } from 'lucide-react'
 import Logo from '../components/Logo.jsx'
 import ThemeToggle from '../components/ThemeToggle.jsx'
 import { isAdmin, useAuthStore } from '../store/authStore.js'
 import { useThemeStore } from '../store/themeStore.js'
 import useLogout from '../hooks/useLogout.js'
+import usePageTitle from '../hooks/usePageTitle.js'
 
 const linkClass = ({ isActive }) =>
   `px-1 py-4 text-sm font-semibold transition ${isActive ? 'text-ink shadow-[inset_0_-2px_0_var(--kb-accent)]' : 'text-muted hover:text-ink'}`
@@ -13,7 +14,22 @@ const linkClass = ({ isActive }) =>
 const tabClass = ({ isActive }) =>
   `flex flex-1 flex-col items-center gap-0.5 py-1 text-[11px] font-semibold ${isActive ? 'text-accent-text' : 'text-muted'}`
 
+const TITLES = {
+  '/': '', '/matches': 'Matches', '/leaderboard': 'Leaderboard', '/players': 'Players', '/profile': 'My profile',
+  '/login': 'Log in', '/signup': 'Sign up', '/admin': 'Admin', '/admin/simulator': 'Demo simulator',
+}
+
 export default function MainLayout() {
+  const { pathname, search, state } = useLocation()
+  const navigation = useNavigationType()
+  const matchId = /^\/matches\/([^/]+)/.exec(pathname)?.[1]
+  usePageTitle(matchId ? undefined : TITLES[pathname] ?? (pathname.startsWith('/players/') ? 'Player' : ''))
+  // a new page starts at the top; Back keeps the old position, and tabs of one match stay where they are
+  const screen = matchId ? `match-${matchId}` : pathname
+  useEffect(() => {
+    if (navigation !== 'POP') window.scrollTo(0, 0)
+  }, [screen]) // eslint-disable-line react-hooks/exhaustive-deps
+  const from = pathname === '/login' || pathname === '/signup' ? state : { from: pathname + search }
   const user = useAuthStore((s) => s.user)
   const theme = useThemeStore((s) => s.theme)
   const logout = useLogout()
@@ -46,8 +62,8 @@ export default function MainLayout() {
               </div>
             ) : (
               <div className="hidden items-center gap-3 md:flex">
-                <NavLink to="/login" className={linkClass}>Log in</NavLink>
-                <Link to="/signup" className="kb-card bg-accent px-3 py-1.5 text-sm font-semibold text-on-accent hover:bg-accent-hover">Sign up</Link>
+                <NavLink to="/login" state={from} className={linkClass}>Log in</NavLink>
+                <Link to="/signup" state={from} className="kb-card bg-accent px-3 py-1.5 text-sm font-semibold text-on-accent hover:bg-accent-hover">Sign up</Link>
               </div>
             )}
           </div>
@@ -68,7 +84,7 @@ export default function MainLayout() {
         {isAdmin(user) && <NavLink to="/admin" className={tabClass}><Shield className="h-5 w-5" aria-hidden="true" />Admin</NavLink>}
         {user
           ? <NavLink to="/profile" className={tabClass}><User className="h-5 w-5" aria-hidden="true" />Me</NavLink>
-          : <NavLink to="/login" className={tabClass}><LogIn className="h-5 w-5" aria-hidden="true" />Log in</NavLink>}
+          : <NavLink to="/login" state={from} className={tabClass}><LogIn className="h-5 w-5" aria-hidden="true" />Log in</NavLink>}
       </nav>
     </div>
   )

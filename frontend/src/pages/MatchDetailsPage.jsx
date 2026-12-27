@@ -7,6 +7,7 @@ import useAsync from '../hooks/useAsync.js'
 import { adminApi, matchApi } from '../services/api.js'
 import { errorMessage } from '../services/apiClient.js'
 import { isAdmin, useAuthStore } from '../store/authStore.js'
+import { countdownText, formatGmtTime, formatMatchDateTime, statusLabel, statusLine } from '../utils/cricket.js'
 
 /** Admin-only: re-import this real match from CricketData match_info (adds toss and winner). Uses one API call. */
 function ProviderRefresh({ match, onDone }) {
@@ -40,8 +41,6 @@ function Row({ label, children }) {
   )
 }
 
-import { countdownText, formatGmtTime, formatMatchDateTime } from '../utils/cricket.js'
-
 export default function MatchDetailsPage() {
   const { match, state, teamName, players, reloadMatch } = useMatch()
   const user = useAuthStore((s) => s.user)
@@ -51,6 +50,8 @@ export default function MatchDetailsPage() {
   const video = useAsync(() => matchApi.video(match.id), [match.id])
   const squad = (teamId) => Object.values(players).filter((p) => p.teamId === teamId)
   const isUpcoming = match.status === 'SCHEDULED'
+  const progress = match.status === 'COMPLETED' ? '' : statusLine(match, state)
+  const teams = [match.homeTeam, match.awayTeam].filter((t) => squad(t.id).length) // the feed has no squads for real matches
 
   return (
     <div className="grid gap-4 lg:grid-cols-3">
@@ -58,7 +59,7 @@ export default function MatchDetailsPage() {
         <Row label="Fixture">{match.homeTeam.name} vs {match.awayTeam.name}</Row>
         {match.tournament && <Row label="Series / Tournament">{match.tournament.name}</Row>}
         <Row label="Format">{match.format}{match.oversPerInnings ? `, ${match.oversPerInnings} overs per side` : ''}</Row>
-        <Row label="Status">{match.status}{match.statusText && match.statusText !== match.resultText ? ` — ${match.statusText}` : ''}</Row>
+        <Row label="Status">{statusLabel(match.status)}{progress ? ` · ${progress}` : ''}</Row>
         {match.scheduledStart && (
           <Row label="Date & Time">
             <span>
@@ -96,13 +97,11 @@ export default function MatchDetailsPage() {
           </div>
         )}
       </Card>
-      {[match.homeTeam, match.awayTeam].map((t) => (
+      {teams.map((t) => (
         <Card key={t.id} title={`${t.name} squad`}>
-          {squad(t.id).length ? (
             <ul className="grid grid-cols-2 gap-1 text-sm">
-              {squad(t.id).map((p) => <li key={p.id}><Link to={`/players/${p.id}`} className="hover:text-accent-text">{p.fullName}</Link> <span className="text-xs text-faint">{p.role?.replace('_', ' ').toLowerCase()}</span></li>)}
+              {squad(t.id).map((p) => <li key={p.id}><Link to={`/players/${p.id}`} className="hover:text-accent-text">{p.fullName}</Link> <span className="text-xs text-faint">{p.role?.replace(/_/g, ' ').toLowerCase()}</span></li>)}
             </ul>
-          ) : <p className="text-sm text-muted">No squad stored for this team.</p>}
         </Card>
       ))}
     </div>

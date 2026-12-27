@@ -22,6 +22,12 @@ public final class PredictionDtos {
         }
     }
 
+    /** One row of a fan's own history, with names instead of ids. */
+    public record PredictionHistoryItem(Long id, Long matchId, String homeTeam, String awayTeam, PredictionType type,
+                                        String value, String valueLabel, PredictionStatus status, int pointsAwarded,
+                                        Instant createdAt) {
+    }
+
     public record VoteShare(String value, long votes) {
     }
 

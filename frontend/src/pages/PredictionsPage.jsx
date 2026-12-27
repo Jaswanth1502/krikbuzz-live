@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { AsyncBlock, Button, Card, ErrorState, Pill, inputClass } from '../components/ui.jsx'
+import LoginLink from '../components/LoginLink.jsx'
 import WinProbabilityBar from '../components/WinProbabilityBar.jsx'
 import { useMatch } from '../context/MatchContext.jsx'
 import useAsync from '../hooks/useAsync.js'
@@ -43,8 +44,8 @@ export default function PredictionsPage() {
     try {
       await predictionApi.submit(match.id, type, String(draft[type]))
       setMsg({ ok: true, text: 'Prediction saved. You can change it until the match starts.' })
-      mine.reload()
-      summary.reload()
+      mine.refresh()
+      summary.refresh()
     } catch (e) {
       setMsg({ ok: false, text: errorMessage(e) })
     }
@@ -57,7 +58,7 @@ export default function PredictionsPage() {
     <div className="grid gap-4 lg:grid-cols-3">
       <Card title="Your predictions" className="lg:col-span-2">
         {!user ? (
-          <p className="text-sm text-soft"><Link to="/login" className="text-accent-text underline">Log in</Link> to make predictions and climb the leaderboard.</p>
+          <p className="text-sm text-soft"><LoginLink /> to make predictions and climb the leaderboard.</p>
         ) : (
           <AsyncBlock loading={mine.loading || summary.loading} error={mine.error || summary.error} onRetry={() => { mine.reload(); summary.reload() }}>
             <p className="mb-3 text-sm text-muted">{open ? 'Predictions are open until the first ball.' : 'Predictions are locked for this match.'}</p>
@@ -78,25 +79,25 @@ export default function PredictionsPage() {
                       {!current && !t.unavailable && !open && <div className="mt-1 text-sm text-muted">No pick made</div>}
                     </div>
                     {open && !t.unavailable && (
-                      <>
+                      <div className="flex w-full items-center gap-2 sm:w-80">
                         {t.input === 'team' && (
-                          <select aria-label={t.label} className={`${inputClass} w-56`} value={draft[t.type] ?? ''} onChange={(e) => setDraft({ ...draft, [t.type]: e.target.value })}>
+                          <select aria-label={t.label} className={inputClass} value={draft[t.type] ?? ''} onChange={(e) => setDraft({ ...draft, [t.type]: e.target.value })}>
                             <option value="" disabled>Choose a team</option>
                             <option value={match.homeTeam.id}>{match.homeTeam.name}</option>
                             <option value={match.awayTeam.id}>{match.awayTeam.name}</option>
                           </select>
                         )}
                         {t.input === 'player' && (
-                          <select aria-label={t.label} className={`${inputClass} w-56`} value={draft[t.type] ?? ''} onChange={(e) => setDraft({ ...draft, [t.type]: e.target.value })}>
+                          <select aria-label={t.label} className={inputClass} value={draft[t.type] ?? ''} onChange={(e) => setDraft({ ...draft, [t.type]: e.target.value })}>
                             <option value="" disabled>Choose a player</option>
                             {squad.map((p) => <option key={p.id} value={p.id}>{p.fullName} ({p.teamShortName})</option>)}
                           </select>
                         )}
                         {t.input === 'number' && (
-                          <input aria-label={t.label} type="number" min={0} max={500} className={`${inputClass} w-32`} value={draft[t.type] ?? ''} onChange={(e) => setDraft({ ...draft, [t.type]: e.target.value })} />
+                          <input aria-label={t.label} type="number" min={0} max={600} inputMode="numeric" className={inputClass} value={draft[t.type] ?? ''} onChange={(e) => setDraft({ ...draft, [t.type]: e.target.value })} />
                         )}
                         <Button disabled={draft[t.type] === undefined || draft[t.type] === ''} onClick={() => submit(t.type)}>{current ? 'Update' : 'Predict'}</Button>
-                      </>
+                      </div>
                     )}
                   </div>
                 )

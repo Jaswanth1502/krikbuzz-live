@@ -20,4 +20,11 @@ export const useAuthStore = create(
   ),
 )
 
+// Signing in, out or refreshing in one tab applies to the other open tabs too.
+if (typeof window !== 'undefined') {
+  window.addEventListener('storage', (e) => {
+    if (e.key === 'krikbuzz-auth') useAuthStore.persist?.rehydrate()
+  })
+}
+
 export const isAdmin = (user) => user?.role === 'ADMIN'

@@ -1,5 +1,7 @@
 import { Client } from '@stomp/stompjs'
+import { refreshSession } from './apiClient.js'
 import { useAuthStore } from '../store/authStore.js'
+import { isTokenExpired } from '../utils/jwt.js'
 
 /**
  * One shared STOMP connection for the whole app. Subscriptions survive reconnects: they are re-registered
@@ -41,9 +43,11 @@ function ensureClient() {
     reconnectDelay: 3000,
     heartbeatIncoming: 10000,
     heartbeatOutgoing: 10000,
-    beforeConnect: () => {
-      const token = useAuthStore.getState().accessToken
-      client.connectHeaders = token ? { Authorization: `Bearer ${token}` } : {}
+    beforeConnect: async (self) => {
+      // the server refuses an expired token, which would stop live scores; fall back to an anonymous connection
+      let token = useAuthStore.getState().accessToken
+      if (token && isTokenExpired(token)) token = await refreshSession(token).catch(() => null)
+      self.connectHeaders = token ? { Authorization: `Bearer ${token}` } : {}
       setStatus(connectedBefore ? 'reconnecting' : 'connecting')
     },
     onConnect: () => {

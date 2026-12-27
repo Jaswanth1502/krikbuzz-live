@@ -18,6 +18,8 @@ export default function useLiveMatch(matchId) {
   const [players, setPlayers] = useState({})
   const [error, setError] = useState(null)
   const [loading, setLoading] = useState(true)
+  const [notFound, setNotFound] = useState(false)
+  const [attempt, setAttempt] = useState(0)
   const lastSeq = useRef(0)
   const reloadTimer = useRef(null)
 
@@ -48,6 +50,7 @@ export default function useLiveMatch(matchId) {
     setEvents([])
     setLoading(true)
     setError(null)
+    setNotFound(false)
     ;(async () => {
       try {
         const m = await matchApi.get(matchId)
@@ -58,7 +61,9 @@ export default function useLiveMatch(matchId) {
         if (!cancelled) setPlayers(Object.fromEntries(squads.flat().map((p) => [p.id, p])))
         await catchUp()
       } catch (e) {
-        if (!cancelled) setError(errorMessage(e))
+        if (cancelled) return
+        setNotFound(e.response?.status === 404 || e.response?.status === 400)
+        setError(errorMessage(e))
       } finally {
         if (!cancelled) setLoading(false)
       }
@@ -89,7 +94,7 @@ export default function useLiveMatch(matchId) {
       reloadTimer.current = null
       unsubscribe()
     }
-  }, [matchId, catchUp, loadState])
+  }, [matchId, catchUp, loadState, attempt])
 
   const name = useCallback((id) => players[id]?.fullName ?? (id ? `#${id}` : '—'), [players])
   const teamName = useCallback(
@@ -103,11 +108,11 @@ export default function useLiveMatch(matchId) {
 
   const reloadMatch = useCallback(() => matchApi.get(matchId).then(setMatch), [matchId])
 
-  // Refresh match metadata and state silently from our own backend every 60s while visible
+  // Every 60 s while visible, fetch anything the live connection missed
   useVisibleInterval(() => {
     matchApi.get(matchId).then(setMatch).catch(() => {})
-    loadState().catch(() => {})
+    catchUp().catch(() => {})
   }, MATCH_REFRESH_MS)
 
-  return { match, state, events, players, name, teamName, teamShort, error, loading, reloadMatch }
+  return { match, state, events, players, name, teamName, teamShort, error, loading, notFound, retry: () => setAttempt((n) => n + 1), reloadMatch }
 }

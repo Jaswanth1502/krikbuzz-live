@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Link, useLocation, useNavigate } from 'react-router-dom'
+import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { authApi } from '../services/api.js'
 import { errorMessage } from '../services/apiClient.js'
 import { resetConnection } from '../services/liveSocket.js'
@@ -12,6 +12,7 @@ export default function LoginPage() {
   const [error, setError] = useState(null)
   const [busy, setBusy] = useState(false)
   const setSession = useAuthStore((s) => s.setSession)
+  const user = useAuthStore((s) => s.user)
   const navigate = useNavigate()
   const from = useLocation().state?.from || '/'
 
@@ -30,6 +31,8 @@ export default function LoginPage() {
     }
   }
 
+  if (user) return <Navigate to={from} replace />
+
   return (
     <div className="mx-auto max-w-sm space-y-6">
       <h1 className="kb-display text-2xl font-bold">Log in</h1>
@@ -43,7 +46,7 @@ export default function LoginPage() {
         {error && <ErrorState message={error} />}
         <Button type="submit" disabled={busy} className="w-full">{busy ? 'Logging in…' : 'Log in'}</Button>
       </form>
-      <p className="text-sm text-muted">New here? <Link to="/signup" className="text-accent-text underline">Create an account</Link></p>
+      <p className="text-sm text-muted">New here? <Link to="/signup" state={{ from }} className="text-accent-text underline">Create an account</Link></p>
     </div>
   )
 }

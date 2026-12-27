@@ -219,6 +219,7 @@ export function countdownText(iso) {
   if (!iso) return ''
   const diff = new Date(iso).getTime() - Date.now()
   if (Number.isNaN(diff)) return ''
+  if (diff < -3 * 60 * 60 * 1000) return '' // long past: the feed has not told us what happened
   if (diff <= 0) return 'Starting soon'
   const totalMins = Math.floor(diff / 60000)
   const days = Math.floor(totalMins / (60 * 24))
@@ -229,6 +230,25 @@ export function countdownText(iso) {
   return `Starts in ${mins}m`
 }
 
+const STATUS_LABELS = {
+  SCHEDULED: 'Upcoming', LIVE: 'Live', PAUSED: 'Paused', INNINGS_BREAK: 'Innings break', COMPLETED: 'Completed', ABANDONED: 'Abandoned',
+}
+
+export const statusLabel = (status) => STATUS_LABELS[status] ?? titleCase(status)
+
+/** True for a finished match without a winner because of rain or similar; a tie is a result. */
+export const isNoResult = (match) =>
+  match?.status === 'COMPLETED' && /no result|abandon|cancel|called off/i.test(match.resultText || match.statusText || '')
+
+/**
+ * The line under the score. The feed's "Match starts at Dec 29, 14:00 GMT" is dropped, because the page already
+ * shows the start in the fan's own time.
+ */
+export function statusLine(match, state) {
+  const text = match.resultText || state?.snapshot?.statusText || match.statusText || ''
+  return match.status === 'SCHEDULED' && /^match (starts|not started)/i.test(text) ? '' : text
+}
+
 export const SCORE_DELAY_MS = 20 * 60 * 1000
 
 const MAX_LIVE_MS = {
@@ -237,10 +257,12 @@ const MAX_LIVE_MS = {
   TEST: 6 * 24 * 60 * 60 * 1000,
 }
 
-/** True when a CricketData LIVE match has exceeded its expected maximum duration. */
+const IN_PLAY = ['LIVE', 'PAUSED', 'INNINGS_BREAK']
+
+/** True when a real match should be over by now, but the feed has sent no result. */
 export function isResultAwaited(match, nowMs = Date.now()) {
   if (match?.source !== 'CRICKETDATA') return false
-  if (match?.status !== 'LIVE' && match?.status !== 'PAUSED' && match?.status !== 'INNINGS_BREAK') return false
+  if (match.status !== 'SCHEDULED' && !IN_PLAY.includes(match.status)) return false
   if (!match?.scheduledStart) return false
   const start = new Date(match.scheduledStart).getTime()
   if (Number.isNaN(start)) return false

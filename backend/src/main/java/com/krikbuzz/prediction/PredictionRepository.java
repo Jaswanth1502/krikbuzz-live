@@ -18,7 +18,7 @@ public interface PredictionRepository extends JpaRepository<Prediction, Long> {
 
     List<Prediction> findByUserIdAndMatchId(Long userId, Long matchId);
 
-    @EntityGraph(attributePaths = "match")
+    @EntityGraph(attributePaths = {"match", "match.homeTeam", "match.awayTeam"})
     Page<Prediction> findByUserIdOrderByCreatedAtDesc(Long userId, Pageable pageable);
 
     @EntityGraph(attributePaths = "user")

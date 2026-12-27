@@ -12,6 +12,7 @@ import com.krikbuzz.match.MatchStatus;
 import com.krikbuzz.match.SnapshotInnings;
 import com.krikbuzz.player.PlayerRepository;
 import com.krikbuzz.prediction.PredictionDtos.CrowdSummary;
+import com.krikbuzz.prediction.PredictionDtos.PredictionHistoryItem;
 import com.krikbuzz.prediction.PredictionDtos.PredictionResponse;
 import com.krikbuzz.prediction.PredictionDtos.VoteShare;
 import com.krikbuzz.scoring.MatchScoreState;
@@ -31,6 +32,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.EnumSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -84,8 +86,28 @@ public class PredictionService {
     }
 
     @Transactional(readOnly = true)
-    public Page<PredictionResponse> history(long userId, Pageable pageable) {
-        return predictions.findByUserIdOrderByCreatedAtDesc(userId, pageable).map(PredictionResponse::from);
+    public Page<PredictionHistoryItem> history(long userId, Pageable pageable) {
+        Page<Prediction> page = predictions.findByUserIdOrderByCreatedAtDesc(userId, pageable);
+        Set<Long> playerIds = page.stream()
+                .filter(p -> p.getPredictionType() == PredictionType.TOP_SCORER
+                        || p.getPredictionType() == PredictionType.TOP_WICKET_TAKER)
+                .map(p -> Long.valueOf(p.getPredictedValue())).collect(Collectors.toSet());
+        Map<Long, String> playerNames = players.findAllById(playerIds).stream()
+                .collect(Collectors.toMap(p -> p.getId(), p -> p.getFullName()));
+        return page.map(p -> new PredictionHistoryItem(p.getId(), p.getMatch().getId(),
+                p.getMatch().getHomeTeam().getName(), p.getMatch().getAwayTeam().getName(), p.getPredictionType(),
+                p.getPredictedValue(), valueLabel(p, playerNames), p.getStatus(), p.getPointsAwarded(),
+                p.getCreatedAt()));
+    }
+
+    private static String valueLabel(Prediction p, Map<Long, String> playerNames) {
+        String value = p.getPredictedValue();
+        return switch (p.getPredictionType()) {
+            case MATCH_WINNER -> value.equals(String.valueOf(p.getMatch().getHomeTeam().getId()))
+                    ? p.getMatch().getHomeTeam().getName() : p.getMatch().getAwayTeam().getName();
+            case TOP_SCORER, TOP_WICKET_TAKER -> playerNames.getOrDefault(Long.valueOf(value), "Unknown player");
+            case FIRST_INNINGS_SCORE -> value + " runs";
+        };
     }
 
     @Transactional(readOnly = true)

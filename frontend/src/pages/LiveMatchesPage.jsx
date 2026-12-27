@@ -138,12 +138,28 @@ function CategoryMatchesView({ category, filter, format, source, query, page, se
 export default function LiveMatchesPage() {
   const [searchParams, setSearchParams] = useSearchParams()
   const activeCategory = normalizeCategory(searchParams.get('category'))
-  const [filter, setFilter] = useState('all')
-  const [format, setFormat] = useState('')
-  const [source, setSource] = useState('')
-  const [search, setSearch] = useState('')
-  const [query, setQuery] = useState('')
-  const [page, setPage] = useState(0)
+  // Filters live in the address, so Back returns to the same list and a filtered list can be shared.
+  const filter = Object.hasOwn(FILTERS, searchParams.get('show') ?? '') ? searchParams.get('show') : 'all'
+  const format = FORMATS.some((f) => f.value === searchParams.get('format')) ? searchParams.get('format') : ''
+  const source = ['CRICKETDATA', 'SIMULATED'].includes(searchParams.get('source')) ? searchParams.get('source') : ''
+  const query = searchParams.get('q') ?? ''
+  const page = Math.max(0, (Number.parseInt(searchParams.get('page'), 10) || 1) - 1)
+  const [search, setSearch] = useState(query)
+
+  // Two quick changes can both run before the router re-renders, so the second builds on the first.
+  const latestParams = useRef(searchParams)
+  useEffect(() => { latestParams.current = searchParams }, [searchParams])
+  const update = (changes, options) => {
+    const next = new URLSearchParams(latestParams.current)
+    next.delete('page')
+    for (const [key, value] of Object.entries(changes)) {
+      if (value) next.set(key, value)
+      else next.delete(key)
+    }
+    latestParams.current = next
+    setSearchParams(next, options)
+  }
+  const setPage = (n) => { update({ page: n ? String(n + 1) : '' }); window.scrollTo(0, 0) }
   const activeTabRef = useRef(null)
 
   const perCategory = activeCategory === 'ALL' ? 6 : 0
@@ -174,21 +190,17 @@ export default function LiveMatchesPage() {
   const tabs = activeCategory === 'OTHER' ? [...PRIMARY_TABS, 'OTHER'] : PRIMARY_TABS
 
   useEffect(() => {
-    activeTabRef.current?.scrollIntoView?.({ inline: 'nearest', block: 'nearest' })
+    activeTabRef.current?.scrollIntoView?.({ inline: 'center', block: 'nearest' })
   }, [activeCategory])
 
   const selectCategory = (cat) => {
-    const next = new URLSearchParams(searchParams)
-    if (cat === 'ALL') next.delete('category')
-    else next.set('category', cat)
-    setSearchParams(next)
-    setPage(0)
+    update({ category: cat === 'ALL' ? '' : cat })
+    window.scrollTo(0, 0)
   }
 
   const onSearchSubmit = (e) => {
     e.preventDefault()
-    setQuery(search.trim())
-    setPage(0)
+    update({ q: search.trim() }, { replace: true })
   }
 
   return (
@@ -203,8 +215,9 @@ export default function LiveMatchesPage() {
               value={search}
               onChange={(e) => {
                 setSearch(e.target.value)
-                if (!e.target.value.trim()) { setQuery(''); setPage(0) }
+                if (!e.target.value.trim() && query) update({ q: '' }, { replace: true })
               }}
+              aria-label="Search matches"
               placeholder="Search team, series, venue…"
               className="w-full rounded-lg bg-raised py-1.5 pl-8 pr-3 text-sm ring-1 ring-line-strong focus:outline-none focus:ring-accent"
             />
@@ -249,18 +262,18 @@ export default function LiveMatchesPage() {
 
       <div className="flex flex-wrap items-center gap-2">
         {Object.entries(FILTERS).map(([k, f]) => (
-          <button key={k} type="button" onClick={() => { setFilter(k); setPage(0) }}
+          <button key={k} type="button" aria-pressed={filter === k} onClick={() => update({ show: k === 'all' ? '' : k }, { replace: true })}
             className={`rounded-full px-3.5 py-1 text-sm font-medium ${filter === k ? 'bg-accent text-on-accent' : 'bg-raised text-soft hover:bg-raised-2'}`}>
             {f.label}
           </button>
         ))}
 
-        <div className="ml-auto flex flex-wrap items-center gap-2">
-          <select aria-label="Format" value={format} onChange={(e) => { setFormat(e.target.value); setPage(0) }}
+        <div className="flex w-full items-center gap-2 sm:ml-auto sm:w-auto [&>select]:min-w-0 [&>select]:flex-1">
+          <select aria-label="Format" value={format} onChange={(e) => update({ format: e.target.value }, { replace: true })}
             className="rounded-lg bg-raised px-3 py-1.5 text-sm ring-1 ring-line-strong">
             {FORMATS.map((f) => <option key={f.value} value={f.value}>{f.label}</option>)}
           </select>
-          <select aria-label="Data source" value={source} onChange={(e) => { setSource(e.target.value); setPage(0) }}
+          <select aria-label="Data source" value={source} onChange={(e) => update({ source: e.target.value }, { replace: true })}
             className="rounded-lg bg-raised px-3 py-1.5 text-sm ring-1 ring-line-strong">
             <option value="">All sources</option>
             <option value="CRICKETDATA">Real (CricketData)</option>

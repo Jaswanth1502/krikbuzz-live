@@ -11,7 +11,7 @@ vi.mock('../services/liveSocket.js', () => ({ resetConnection: vi.fn() }))
 
 const loginAt = (path = '/login') => render(
   <MemoryRouter initialEntries={[path]}>
-    <Routes><Route path="/login" element={<LoginPage />} /><Route path="/" element={<p>home page</p>} /></Routes>
+    <Routes><Route path="/login" element={<LoginPage />} /><Route path="/" element={<p>home page</p>} /><Route path="/matches/7/chat" element={<p>chat page</p>} /></Routes>
   </MemoryRouter>,
 )
 
@@ -27,6 +27,15 @@ describe('auth pages', () => {
     expect(await screen.findByText('home page')).toBeInTheDocument()
     expect(authApi.login).toHaveBeenCalledWith('fan', 'secret123')
     expect(useAuthStore.getState().user.username).toBe('fan')
+  })
+
+  it('returns to the page the fan came from', async () => {
+    authApi.login.mockResolvedValue({ accessToken: 'a', refreshToken: 'r', user: { id: 1, username: 'fan', role: 'USER' } })
+    loginAt({ pathname: '/login', state: { from: '/matches/7/chat' } })
+    fireEvent.change(screen.getByLabelText('Username or email'), { target: { value: 'fan' } })
+    fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'secret123' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Log in' }))
+    expect(await screen.findByText('chat page')).toBeInTheDocument()
   })
 
   it('shows a clear message for wrong credentials', async () => {

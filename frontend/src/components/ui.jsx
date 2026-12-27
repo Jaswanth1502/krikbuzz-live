@@ -86,7 +86,8 @@ export function Pill({ children, tone = 'neutral' }) {
     live: 'bg-live text-on-live',
     sim: 'bg-warn/15 text-warn ring-1 ring-warn/40',
     real: 'bg-info/15 text-info ring-1 ring-info/40',
-    good: 'bg-accent/15 text-accent-text ring-1 ring-accent/40',
+    accent: 'bg-accent/15 text-accent-text ring-1 ring-accent/40',
+    good: 'bg-good/15 text-good ring-1 ring-good/40',
     bad: 'bg-danger/15 text-danger ring-1 ring-danger/40',
   }
   return <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-semibold ${tones[tone]}`}>{children}</span>

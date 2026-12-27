@@ -35,9 +35,44 @@ describe('apiClient', () => {
       err.response = { status: 401, data: {} }
       throw err
     }
-    vi.spyOn(axios, 'post').mockRejectedValue(new Error('401'))
+    vi.spyOn(axios, 'post').mockRejectedValue({ response: { status: 401 } })
     await expect(apiClient.get('/users/me')).rejects.toBeTruthy()
     expect(useAuthStore.getState().user).toBeNull()
+  })
+
+  const rejectOldToken = async (config) => {
+    if (config.headers.Authorization === 'Bearer old') throw Object.assign(new Error('401'), { config, response: { status: 401, data: {} } })
+    return { data: { auth: config.headers.Authorization ?? 'guest' }, status: 200, statusText: 'OK', headers: {}, config }
+  }
+
+  it('keeps the fan signed in when the server is restarting', async () => {
+    useAuthStore.setState({ accessToken: 'old', refreshToken: 'r1', user: { id: 1 } })
+    apiClient.defaults.adapter = rejectOldToken
+    vi.spyOn(axios, 'post').mockRejectedValue({ response: { status: 502 } })
+    await expect(apiClient.get('/users/me')).rejects.toBeTruthy()
+    expect(useAuthStore.getState().refreshToken).toBe('r1')
+  })
+
+  it('still loads public pages as a guest when the session has ended', async () => {
+    useAuthStore.setState({ accessToken: 'old', refreshToken: 'bad', user: { id: 1 } })
+    apiClient.defaults.adapter = rejectOldToken
+    vi.spyOn(axios, 'post').mockRejectedValue({ response: { status: 401 } })
+    expect((await apiClient.get('/matches')).data.auth).toBe('guest')
+    expect(useAuthStore.getState().user).toBeNull()
+  })
+
+  it('uses the token another tab has already refreshed', async () => {
+    useAuthStore.setState({ accessToken: 'old', refreshToken: 'r1', user: { id: 1 } })
+    apiClient.defaults.adapter = rejectOldToken
+    localStorage.setItem('krikbuzz-auth', JSON.stringify({ state: { accessToken: 'tab2', refreshToken: 'r2', user: { id: 1 } }, version: 0 }))
+    const post = vi.spyOn(axios, 'post')
+    expect((await apiClient.get('/matches')).data.auth).toBe('Bearer tab2')
+    expect(post).not.toHaveBeenCalled()
+  })
+
+  it('explains a sleeping server in plain words', () => {
+    expect(errorMessage({ code: 'ERR_NETWORK', message: 'Network Error' })).toMatch(/waking up/)
+    expect(errorMessage({ response: { status: 502, data: '<html>' }, message: 'Request failed' })).toMatch(/waking up/)
   })
 
   it('reads RFC 7807 problem details', () => {

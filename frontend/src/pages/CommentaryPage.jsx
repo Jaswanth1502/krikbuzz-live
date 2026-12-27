@@ -36,7 +36,7 @@ export default function CommentaryPage() {
 
   useEffect(() => {
     aiApi.commentary(match.id).then(setAi).catch(() => {})
-    return subscribe(`/topic/matches/${match.id}/ai`, (c) => setAi((prev) => [c, ...prev]))
+    return subscribe(`/topic/matches/${match.id}/ai`, (c) => setAi((prev) => [c, ...prev.filter((p) => p.id !== c.id)]))
   }, [match.id])
 
   const loadSummary = async (n) => {

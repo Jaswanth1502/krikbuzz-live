@@ -6,13 +6,16 @@ import { AsyncBlock, Card } from '../components/ui.jsx'
 import useAsync from '../hooks/useAsync.js'
 import useVisibleInterval from '../hooks/useVisibleInterval.js'
 import { matchApi } from '../services/api.js'
+import { isResultAwaited } from '../utils/cricket.js'
 
 const REFRESH_INTERVAL_MS = 60_000
 
 export default function HomePage() {
-  const live = useAsync(() => matchApi.list({ status: ['LIVE', 'PAUSED', 'INNINGS_BREAK'], size: 6, sort: 'scheduledStart,desc' }), [])
-  const upcoming = useAsync(() => matchApi.list({ status: 'SCHEDULED', size: 6, sort: 'scheduledStart,asc' }), [])
-  const recent = useAsync(() => matchApi.list({ status: 'COMPLETED', size: 6, sort: 'scheduledStart,desc' }), [])
+  const live = useAsync(() => matchApi.list({ status: ['LIVE', 'PAUSED', 'INNINGS_BREAK'], size: 6, liveFirst: true }), [])
+  const upcoming = useAsync(() => matchApi.list({ status: ['SCHEDULED'], size: 6, liveFirst: true }), [])
+  const recent = useAsync(() => matchApi.list({ status: ['COMPLETED', 'ABANDONED'], size: 6, liveFirst: true }), [])
+
+  const upcomingMatches = upcoming.data?.content?.filter((m) => !isResultAwaited(m)) ?? []
 
   useVisibleInterval(() => {
     live.refresh()
@@ -44,10 +47,10 @@ export default function HomePage() {
       </Card>
 
       <Card title="Upcoming matches">
-        <AsyncBlock loading={upcoming.loading} error={upcoming.error} onRetry={upcoming.reload} empty={!upcoming.data?.content?.length}
+        <AsyncBlock loading={upcoming.loading} error={upcoming.error} onRetry={upcoming.reload} empty={!upcomingMatches.length}
           emptyText="No upcoming matches scheduled yet.">
           <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3">
-            {upcoming.data?.content?.map((m) => <MatchCard key={m.id} match={m} />)}
+            {upcomingMatches.map((m) => <MatchCard key={m.id} match={m} />)}
           </div>
         </AsyncBlock>
       </Card>
