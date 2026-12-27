@@ -31,7 +31,7 @@ public class PlayerController {
 
     @GetMapping
     public Page<PlayerResponse> list(@RequestParam(required = false) String q,
-                                     @PageableDefault(size = 20, sort = "fullName") Pageable pageable) {
+                                     @PageableDefault(size = 20) Pageable pageable) {
         return playerService.search(q, pageable);
     }
 

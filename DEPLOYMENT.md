@@ -76,6 +76,7 @@ The container listens on `SERVER_PORT`, else `PORT` (set by most container hosts
 | `ADMIN_EMAIL`, `ADMIN_USERNAME`, `ADMIN_PASSWORD` | no | Creates the first admin on startup if it does not exist |
 | `CRICKETDATA_API_KEY`, `CRICKETDATA_POLLING_ENABLED` | no | Real match data from CricketData.org; empty = off |
 | `GEMINI_API_KEY`, `GEMINI_MODEL`, `GEMINI_READ_TIMEOUT`, `GEMINI_THINKING_LEVEL`, `GEMINI_COMMENTARY_ENABLED`, `GEMINI_MODERATION_ENABLED` | no | AI features; empty key = AI endpoints return 503 |
+| `PLAYER_IMPORT_ENABLED` | no | `true` (default) loads the bundled real-player directory after startup, once per version of the files |
 | `KRIKBUZZ_CHAT_BLOCKED_WORDS` | no | Words that send a chat message to moderator review |
 
 WebSockets: the host and any load balancer in front of the backend must allow WebSocket upgrades on `/ws` and long-lived

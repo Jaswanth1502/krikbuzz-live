@@ -10,5 +10,7 @@ krikbuzz:
   security:
     jwt:
       secret: test-only-secret-not-for-production-0123456789abcdef
+  players:
+    import-enabled: false   # PlayerDirectoryIntegrationTest imports explicitly
   simulator:
     resume-on-startup: false
