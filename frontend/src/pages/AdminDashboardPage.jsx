@@ -92,7 +92,7 @@ export default function AdminDashboardPage() {
             <tbody>
               {users.data?.content?.map((u) => (
                 <tr key={u.id} className="border-t border-line">
-                  <td className="py-1.5">{u.displayName || u.username}</td><td>{u.email}</td><td>{u.role}</td><td>{new Date(u.createdAt).toLocaleDateString()}</td>
+                  <td className="py-1.5 pr-2 [overflow-wrap:anywhere]">{u.displayName || u.username}</td><td className="pr-2 [overflow-wrap:anywhere]">{u.email}</td><td>{u.role}</td><td>{new Date(u.createdAt).toLocaleDateString()}</td>
                 </tr>
               ))}
             </tbody>
