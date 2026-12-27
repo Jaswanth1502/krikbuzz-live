@@ -1,0 +1,11 @@
+<!-- Maven Central limits the shared addresses of free build hosts (HTTP 429), so Render's build downloads from
+     Google's public mirror of it: https://storage-download.googleapis.com/maven-central/index.html -->
+<settings xmlns="http://maven.apache.org/SETTINGS/1.2.0">
+  <mirrors>
+    <mirror>
+      <id>google-maven-central</id>
+      <url>https://maven-central.storage-download.googleapis.com/maven2/</url>
+      <mirrorOf>central</mirrorOf>
+    </mirror>
+  </mirrors>
+</settings>
