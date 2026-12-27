@@ -17,6 +17,9 @@ import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
 import java.time.Clock;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -25,21 +28,28 @@ import java.util.List;
 public class ScorecardService {
 
     private static final Logger log = LoggerFactory.getLogger(ScorecardService.class);
+    /** Requests an admin refresh leaves for score updates while a followed match is being played. */
+    static final int LIVE_SCORE_RESERVE = 10;
 
     private final MatchRepository matches;
     private final CricketDataProvider provider;
     private final CricketDataProperties props;
     private final CricketDataSyncStateStore stateStore;
     private final ScorecardStore store;
+    private final CricketDataSyncService sync;
+    private final ApiUsageService usage;
     private final Clock clock;
 
     public ScorecardService(MatchRepository matches, CricketDataProvider provider, CricketDataProperties props,
-                            CricketDataSyncStateStore stateStore, ScorecardStore store, Clock clock) {
+                            CricketDataSyncStateStore stateStore, ScorecardStore store,
+                            CricketDataSyncService sync, ApiUsageService usage, Clock clock) {
         this.matches = matches;
         this.provider = provider;
         this.props = props;
         this.stateStore = stateStore;
         this.store = store;
+        this.sync = sync;
+        this.usage = usage;
         this.clock = clock;
     }
 
@@ -49,13 +59,30 @@ public class ScorecardService {
         return Math.max(1, reported != null ? reported : props.scorecardCost());
     }
 
-    /** Admin fetch. Enforces the daily limit on manual refreshes. */
+    /** How many admin refreshes today's CricketData requests still cover. The day ends at 00:00 UTC. */
+    public record RefreshAllowance(int refreshesLeft, int cost, int keptForLiveScores, Instant resetsAt) {
+    }
+
+    public RefreshAllowance allowance() {
+        int cost = cost();
+        int kept = Math.max(sync.hasLiveOrImminentMatch() ? LIVE_SCORE_RESERVE : 0, sync.indiaProtectedRequests());
+        // Score updates may only use the automatic budget, so while they need requests that is the ceiling here too.
+        int free = usage.remaining(CricketDataClient.PROVIDER, kept > 0 ? props.automaticBudget() : props.dailyLimit()) - kept;
+        Instant midnight = LocalDate.now(clock.withZone(ZoneOffset.UTC)).plusDays(1).atStartOfDay(ZoneOffset.UTC).toInstant();
+        return new RefreshAllowance(Math.max(0, free) / cost, cost, kept, midnight);
+    }
+
+    /** Admin fetch, as often as today's requests allow. A saved final card cannot change, so it costs nothing. */
     public ScorecardResponse fetchForAdmin(String externalId) {
         Match match = matches.findBySourceAndExternalId(MatchSource.CRICKETDATA, externalId)
                 .orElseThrow(() -> new ResourceNotFoundException("CricketData match", externalId));
-        if (!stateStore.tryReserveScorecardCall(props.scorecardDailyLimit())) {
-            throw new CricketDataException(CricketDataException.Kind.QUOTA_EXHAUSTED,
-                    "Daily scorecard refresh limit (" + props.scorecardDailyLimit() + ") reached");
+        var saved = store.find(match).filter(c -> c.available() && Boolean.TRUE.equals(c.finalCard()));
+        if (saved.isPresent()) return saved.get();
+        RefreshAllowance left = allowance();
+        if (left.refreshesLeft() == 0) {
+            throw new CricketDataException(CricketDataException.Kind.QUOTA_EXHAUSTED, left.keptForLiveScores() > 0
+                    ? "No scorecard refreshes left today. The remaining CricketData requests are kept for live scores."
+                    : "Today's CricketData requests are used up.");
         }
         return fetch(match, CricketProvider.RequestPriority.MANUAL);
     }

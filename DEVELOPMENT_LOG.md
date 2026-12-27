@@ -284,3 +284,10 @@
 - Profile and leaderboard show match, team and player names instead of ids; login returns to the page you came from.
 - Verified: backend `./mvnw -B verify` (198 tests), frontend lint, tests and build, and a browser run of sign-up,
   prediction, two-tab chat, expired session, filters and live score.
+
+## 2026-12-27 — Scorecard refreshes without a fixed limit, and win probability after sleep
+- Removed `CRICKETDATA_SCORECARD_DAILY_LIMIT` (2 a day). Admins can refresh while the day's 100 free CricketData requests
+  last; requests are kept back only while a followed match is on or an India match is due. The page shows how many
+  refreshes are left and when they reset. A saved final scorecard costs nothing.
+- The free ML service sleeps after 15 quiet minutes, so the first win probability request of a score update failed and
+  that point was lost. The backend now retries while the service wakes up.

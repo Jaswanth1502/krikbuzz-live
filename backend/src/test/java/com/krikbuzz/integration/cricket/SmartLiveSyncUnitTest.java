@@ -109,7 +109,7 @@ class SmartLiveSyncUnitTest {
                 "http://localhost", "key", Duration.ofSeconds(3), Duration.ofSeconds(8),
                 0, Duration.ofMillis(10), 100, 10, Duration.ofMinutes(10), Duration.ofMinutes(3),
                 true, Duration.ofMinutes(10), Duration.ofHours(24), Duration.ofHours(6),
-                10, 10, 2, 30, DEFAULT_SEARCHES);
+                10, 10, 30, DEFAULT_SEARCHES);
     }
 
     private static CricketDataSyncStateStore memStateStore(MutableClock clock) {

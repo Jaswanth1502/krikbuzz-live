@@ -77,6 +77,7 @@ function ProviderScorecard({ match, state, events }) {
   const [sc, setSc] = useState({ loading: true, data: null })
   const [syncing, setSyncing] = useState(false)
   const [syncError, setSyncError] = useState(null)
+  const [allowance, setAllowance] = useState(null)
 
   useEffect(() => {
     let cancelled = false
@@ -96,6 +97,19 @@ function ProviderScorecard({ match, state, events }) {
     return () => { cancelled = true }
   }, [match.id, match.status])
 
+  const canRefresh = admin && Boolean(match.externalId) && match.status !== 'SCHEDULED'
+  const isFinal = Boolean(sc.data?.available && sc.data.finalCard)
+
+  // Read again after every refresh, because each one uses some of the day's CricketData requests.
+  useEffect(() => {
+    if (!canRefresh || isFinal || syncing) return undefined
+    let cancelled = false
+    adminApi.cricketData()
+      .then((data) => { if (!cancelled) setAllowance(data.scorecards ?? null) })
+      .catch(() => { if (!cancelled) setAllowance(null) })
+    return () => { cancelled = true }
+  }, [canRefresh, isFinal, syncing])
+
   const loadFromProvider = () => {
     if (!match.externalId || syncing) return
     setSyncing(true)
@@ -106,10 +120,20 @@ function ProviderScorecard({ match, state, events }) {
       .finally(() => setSyncing(false))
   }
 
-  const adminButton = admin && match.externalId && match.status !== 'SCHEDULED' ? (
-    <Button type="button" variant="ghost" disabled={syncing} onClick={loadFromProvider}>
-      {syncing ? 'Loading…' : sc.data?.available ? 'Refresh scorecard' : 'Load scorecard'}
-    </Button>
+  const resetTime = allowance && new Date(allowance.resetsAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
+  const adminButton = canRefresh && !isFinal ? (
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+      {allowance && (
+        <span className="text-xs text-muted">
+          {allowance.refreshesLeft > 0
+            ? `${allowance.refreshesLeft} ${allowance.refreshesLeft === 1 ? 'refresh' : 'refreshes'} left until ${resetTime}`
+            : `No refreshes left until ${resetTime}${allowance.keptForLiveScores > 0 ? '. The rest is kept for live scores' : ''}`}
+        </span>
+      )}
+      <Button type="button" variant="ghost" disabled={syncing || allowance?.refreshesLeft === 0} onClick={loadFromProvider}>
+        {syncing ? 'Loading…' : sc.data?.available ? 'Refresh scorecard' : 'Load scorecard'}
+      </Button>
+    </div>
   ) : null
 
   if (sc.loading) return <Loading />

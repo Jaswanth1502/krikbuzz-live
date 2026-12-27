@@ -66,7 +66,6 @@ krikbuzz:
     current-matches-refresh-interval: ${CRICKETDATA_CURRENT_MATCHES_REFRESH_INTERVAL:6h}
     max-followed-series: ${CRICKETDATA_MAX_FOLLOWED_SERIES:10}
     scorecard-cost: ${CRICKETDATA_SCORECARD_COST:10}
-    scorecard-daily-limit: ${CRICKETDATA_SCORECARD_DAILY_LIMIT:2}
     scorecard-auto-daily-hits: ${CRICKETDATA_SCORECARD_AUTO_DAILY_HITS:30}   # 0 = only admins load scorecards
     series-searches:
       - India

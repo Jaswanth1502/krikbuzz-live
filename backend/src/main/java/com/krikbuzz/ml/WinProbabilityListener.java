@@ -21,6 +21,8 @@ import org.springframework.transaction.event.TransactionalEventListener;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -39,11 +41,17 @@ public class WinProbabilityListener {
 
     private static final Logger log = LoggerFactory.getLogger(WinProbabilityListener.class);
 
+    private static final int WAKE_RETRIES = 9;
+    private static final Duration GIVE_UP_FOR = Duration.ofMinutes(10);
+
     private final MlClient ml;
+    private final MlProperties props;
     private final MatchRepository matches;
     private final WinPredictionRepository predictions;
     private final MatchEventStore store;
     private final SimpMessagingTemplate messaging;
+    /** Only used by the worker thread. */
+    private Instant noWaitUntil = Instant.MIN;
     private final ThreadPoolExecutor worker = new ThreadPoolExecutor(1, 1, 0, TimeUnit.SECONDS,
             new ArrayBlockingQueue<>(256), r -> {
         Thread t = new Thread(r, "ml-win-probability");
@@ -51,9 +59,10 @@ public class WinProbabilityListener {
         return t;
     });
 
-    public WinProbabilityListener(MlClient ml, MatchRepository matches, WinPredictionRepository predictions,
+    public WinProbabilityListener(MlClient ml, MlProperties props, MatchRepository matches, WinPredictionRepository predictions,
                                   MatchEventStore store, SimpMessagingTemplate messaging) {
         this.ml = ml;
+        this.props = props;
         this.matches = matches;
         this.predictions = predictions;
         this.store = store;
@@ -88,8 +97,8 @@ public class WinProbabilityListener {
             LiveScore s = e.score();
             String[] ov = s.overs().split("\\.");
             int legalBalls = Integer.parseInt(ov[0]) * 6 + Integer.parseInt(ov[1]);
-            MlClient.WinProbability p = ml.winProbability(s.innings(), s.runs(), s.wickets(), legalBalls,
-                    s.innings() == 2 ? s.target() : null);
+            MlClient.WinProbability p = askAwake(s.innings(), s.runs(), s.wickets(), legalBalls,
+                    s.innings() == 2 ? s.target() : null, false);
             save(e, m, s.battingTeamId(), p);
         } catch (Exception ex) {
             log.warn("Win probability for match {} seq {} failed: {}", e.matchId(), e.sequence(), ex.getMessage());
@@ -97,7 +106,7 @@ public class WinProbabilityListener {
     }
 
     /** Real matches: the same model, fed with the score line of a provider update instead of a delivery. */
-    private void handleSnapshot(MatchEventAppended e, Match m) {
+    private void handleSnapshot(MatchEventAppended e, Match m) throws InterruptedException {
         List<ScoreSnapshot> history = store.snapshots(m.getId(), e.sequence());
         if (history.isEmpty()) return;
         ScoreSnapshot latest = history.getLast();
@@ -113,9 +122,31 @@ public class WinProbabilityListener {
         if (firstScore == null) return;
         SnapshotInnings.Score now = chase != null ? chase : firstScore;
         if (now.legalBalls() < 0 || now.legalBalls() > 120) return;
-        MlClient.WinProbability p = ml.winProbability(chase != null ? 2 : 1, now.runs(), now.wickets(), now.legalBalls(),
+        MlClient.WinProbability p = askAwake(chase != null ? 2 : 1, now.runs(), now.wickets(), now.legalBalls(),
                 chase != null ? firstScore.runs() + 1 : null, isWomens(m));
         save(e, m, chase != null ? second : first, p);
+    }
+
+    /**
+     * A free host puts the ML service to sleep after 15 quiet minutes and needs up to a minute to wake it, so a
+     * failed call is repeated for a while. When that does not help, the next updates get one try each for 10 minutes.
+     */
+    private MlClient.WinProbability askAwake(int innings, int runs, int wickets, int legalBalls, Integer target,
+                                             boolean women) throws InterruptedException {
+        for (int attempt = 1; ; attempt++) {
+            try {
+                MlClient.WinProbability p = ml.winProbability(innings, runs, wickets, legalBalls, target, women);
+                noWaitUntil = Instant.MIN;
+                return p;
+            } catch (MlClient.MlUnavailableException e) {
+                if (!e.temporary() || Instant.now().isBefore(noWaitUntil)) throw e;
+                if (attempt > WAKE_RETRIES) {
+                    noWaitUntil = Instant.now().plus(GIVE_UP_FOR);
+                    throw e;
+                }
+                Thread.sleep(props.wakeRetryDelay().toMillis());
+            }
+        }
     }
 
     /** The model only knows full 20-over games, and the revised target is not in the feed. */

@@ -12,6 +12,7 @@ vi.mock('../services/api.js', () => ({
   },
   adminApi: {
     syncCricketDataScorecard: vi.fn(),
+    cricketData: vi.fn(),
   },
 }))
 
@@ -35,6 +36,7 @@ const renderScorecard = (match = liveMatch, lines = []) => render(
 describe('ScorecardPage admin Load scorecard button', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    adminApi.cricketData.mockResolvedValue({ scorecards: { refreshesLeft: 4, cost: 10, keptForLiveScores: 0, resetsAt: '2026-12-27T00:00:00Z' } })
     matchApi.scorecard.mockResolvedValue({
       available: false,
       note: 'Full scorecard has not been synced yet.',
@@ -76,6 +78,16 @@ describe('ScorecardPage admin Load scorecard button', () => {
     expect(await screen.findByText('Virat Kohli')).toBeInTheDocument()
     expect(screen.getByText(/Updated/)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /Refresh scorecard/i })).toBeInTheDocument()
+    expect(await screen.findByText(/4 refreshes left until/)).toBeInTheDocument()
+    expect(adminApi.cricketData).toHaveBeenCalledTimes(2)
+  })
+
+  it('explains when no refreshes are left', async () => {
+    useAuthStore.setState({ user: { id: 1, role: 'ADMIN', username: 'admin' } })
+    adminApi.cricketData.mockResolvedValue({ scorecards: { refreshesLeft: 0, cost: 10, keptForLiveScores: 10, resetsAt: '2026-12-27T00:00:00Z' } })
+    renderScorecard()
+    expect(await screen.findByText(/No refreshes left until .*kept for live scores/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Load scorecard/i })).toBeDisabled()
   })
 })
 
