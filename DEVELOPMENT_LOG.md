@@ -266,3 +266,10 @@
     YouTube), `FreeStreams` on Home, and kept the standalone `Fan chat` tab.
 - **Verified**: backend `./mvnw -B clean verify` (180 tests, 0 failures), frontend `npm ci && npm run lint && npm test && npm run build`
   (13/13 files, 55/55 tests), and Docker Compose rebuilt and running (`postgres`, `redis`, `ml-service`, `backend`, `web`).
+
+## 2026-12-27 — Real cricketers on the Players page
+- Cause: only the simulator and admins created players, so a real name could never be found.
+- `training/player_careers.py` builds 14,137 players and their totals per format from all 23,661 Cricsheet matches;
+  V8 and `PlayerDirectoryImporter` load them after startup (about 1 second and 9 MB in a local PostgreSQL).
+- Search accepts full names, initials, surnames and any word order. Player pages show a Wikipedia overview, career
+  tables and a "Search on Google" link. Demo players keep their page and ML projection.

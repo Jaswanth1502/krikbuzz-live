@@ -14,6 +14,7 @@ PostgreSQL 16, owned by Flyway (`backend/src/main/resources/db/migration`). Hibe
 | V5 | `V5__match_category.sql` | `matches.category` (`INTERNATIONAL`, `LEAGUES`, `DOMESTIC`, `WOMEN`, `OTHER`; default `OTHER`) with CHECK constraint and index |
 | V6 | `V6__provider_scorecards.sql` | `provider_scorecards` (saved batting and bowling card of a real match as JSON, one per match; removed with the match). Adds a table only, existing data is untouched |
 | V7 | `V7__official_watch_links.sql` | `official_watch_links` (the official broadcaster page of a series, for the "Watch live on …" button). Adds a table only |
+| V8 | `V8__player_directory.sql` | `players`: other spellings, gender, latest team, ESPNcricinfo id, match count and the generated `search_names`; `player_careers`; `data_imports`. Existing players are kept |
 
 ## Tables
 
@@ -23,7 +24,9 @@ PostgreSQL 16, owned by Flyway (`backend/src/main/resources/db/migration`). Hibe
 | `refresh_tokens` | RefreshToken (auth) | FK user (cascade); unique `token_hash` (tokens stored hashed only) |
 | `tournaments` | Tournament (tournament) | unique (external_source, external_id); end ≥ start |
 | `teams` | Team (team) | unique (external_source, external_id); index `lower(name)` |
-| `players` | Player (player) | FK team (set null); unique external id; index team, `lower(full_name)` |
+| `players` | Player (player) | FK team (set null); unique external id; index team, `lower(full_name)`, experience; `search_names` is generated from the name and its other spellings |
+| `player_careers` | none, read with JDBC (player) | PK (player, format); FK player (cascade); real players only |
+| `data_imports` | none (player) | checksum of the bundled player files that are loaded |
 | `matches` | Match (match) | source ∈ SIMULATED, CRICKETDATA; category ∈ INTERNATIONAL, LEAGUES, DOMESTIC, WOMEN, OTHER; unique (source, external_id); home ≠ away; CRICKETDATA requires external_id; optimistic `version`; indexes status, scheduled_start, tournament, category |
 | `innings` | Innings (innings) | FK match (cascade); unique (match_id, innings_number 1–4); wickets 0–10 |
 | `match_events` | MatchEvent (match) | append-only canonical log; unique (match_id, sequence) for ordering/replay; unique (match_id, source, external_event_id) for dedupe; `payload` JSONB |

@@ -36,7 +36,10 @@ public class PlayerStatsController {
     @GetMapping("/api/v1/players/{id}/projection")
     public ProjectionView projection(@PathVariable long id,
                                      @RequestParam(defaultValue = "4") @Min(1) @Max(11) int battingPosition) {
-        stats.stats(id); // 404 for unknown players
+        // 404 for unknown players
+        if (!stats.stats(id).careers().isEmpty()) {
+            return new ProjectionView(false, "Projections need innings-by-innings history, which is kept for demo players only", null, null);
+        }
         if (!ml.isEnabled()) return new ProjectionView(false, "ML service is not configured", null, null);
         List<Map<String, Object>> bat = stats.battingHistory(id).stream()
                 .map(b -> Map.<String, Object>of("runs", b.runs(), "balls", Math.min(b.balls(), 200), "out", b.out())).toList();

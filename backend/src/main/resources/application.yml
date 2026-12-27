@@ -79,6 +79,9 @@ krikbuzz:
       - World Cup
     current-matches-cache-ttl: 10m
     match-info-cache-ttl: 3m
+  players:
+    # loads the bundled Cricsheet player directory after startup, once per version of the files
+    import-enabled: ${PLAYER_IMPORT_ENABLED:true}
   realtime:
     # true when running more than one backend instance: events are relayed through Redis Pub/Sub
     redis-relay: ${REALTIME_REDIS_RELAY:false}

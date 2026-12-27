@@ -1,10 +1,13 @@
 import { useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
+import CareerTables from '../components/CareerTables.jsx'
+import PlayerOverview from '../components/PlayerOverview.jsx'
 import { AsyncBlock, Card, ErrorState, Loading } from '../components/ui.jsx'
 import useAsync from '../hooks/useAsync.js'
 import { playerApi } from '../services/api.js'
 import { economy, oversText, strikeRate } from '../utils/cricket.js'
+import { playerSubtitle } from '../utils/players.js'
 import { useChartColors } from '../utils/chartColors.js'
 
 function Stat({ label, value }) {
@@ -17,28 +20,47 @@ function Stat({ label, value }) {
 }
 
 export default function PlayerStatsPage() {
-  const colors = useChartColors()
   const id = Number(useParams().playerId)
   const player = useAsync(() => playerApi.get(id), [id])
   const stats = useAsync(() => playerApi.stats(id), [id])
-  const [position, setPosition] = useState(4)
-  const projection = useAsync(() => playerApi.projection(id, position), [id, position])
 
   if (player.loading) return <Loading />
   if (player.error) return <ErrorState message={player.error} onRetry={player.reload} />
   const p = player.data
-  const s = stats.data
-  const recent = (s?.recentBatting ?? []).map((b, i) => ({ n: i + 1, runs: b.runs, label: `Match ${b.matchId}` }))
+  const real = p.careerMatches > 0
 
   return (
     <section className="space-y-4">
       <div>
         <h1 className="kb-display text-2xl font-bold">{p.fullName}</h1>
         <p className="text-sm text-muted">
-          {p.teamShortName ?? 'No team'} · {p.role?.replace('_', ' ').toLowerCase() ?? 'role unknown'}
-          {p.battingStyle && ` · ${p.battingStyle}`}{p.bowlingStyle && ` · ${p.bowlingStyle}`}{p.country && ` · ${p.country}`}
+          {playerSubtitle(p)}{p.battingStyle && ` · ${p.battingStyle}`}{p.bowlingStyle && ` · ${p.bowlingStyle}`}
+          {!real && p.country && ` · ${p.country}`}
         </p>
       </div>
+      {real ? (
+        <>
+          <PlayerOverview player={p} />
+          <AsyncBlock loading={stats.loading} error={stats.error} onRetry={stats.reload}>
+            {stats.data && <CareerTables careers={stats.data.careers} note={stats.data.dataNote} />}
+          </AsyncBlock>
+        </>
+      ) : <DemoPlayerStats id={id} stats={stats} />}
+    </section>
+  )
+}
+
+/** Demo players: numbers and an ML projection from the simulator's ball-by-ball matches. */
+function DemoPlayerStats({ id, stats }) {
+  const colors = useChartColors()
+  const [position, setPosition] = useState(4)
+  const projection = useAsync(() => playerApi.projection(id, position), [id, position])
+
+  const s = stats.data
+  const recent = (s?.recentBatting ?? []).map((b, i) => ({ n: i + 1, runs: b.runs, label: `Match ${b.matchId}` }))
+
+  return (
+    <>
       <AsyncBlock loading={stats.loading} error={stats.error} onRetry={stats.reload}>
         {s && (
           <>
@@ -109,6 +131,6 @@ export default function PlayerStatsPage() {
           ) : <p className="text-sm text-muted">{projection.data?.note}</p>}
         </AsyncBlock>
       </Card>
-    </section>
+    </>
   )
 }

@@ -37,7 +37,7 @@ Reads are public. Writes need an ADMIN token. Lists are paged: `?page=0&size=20&
 | GET | `/api/v1/teams/{id}/players` | squad, `PlayerResponse[]` |
 | POST / PUT | `/api/v1/teams`, `/api/v1/teams/{id}` | `{name, shortName (2–10 alnum, stored upper-case), country?, logoUrl? (https)}` |
 | DELETE | `/api/v1/teams/{id}` | 409 while players or matches reference it |
-| GET | `/api/v1/players?q=` · `/api/v1/players/{id}` | `PlayerResponse {id, fullName, teamId, teamShortName, role, battingStyle, bowlingStyle, country, dateOfBirth}` |
+| GET | `/api/v1/players?q=` · `/api/v1/players/{id}` | `PlayerResponse {id, fullName, teamId, teamShortName, role, battingStyle, bowlingStyle, country, dateOfBirth, gender, latestTeam, careerMatches, cricinfoId}`. `q` matches every typed word against all known spellings, most experienced first; when nothing matches, players known only by initials are matched by first initial and surname. The last four fields describe real players (`careerMatches` is 0 for demo players) |
 | POST / PUT / DELETE | `/api/v1/players[/{id}]` | `{fullName, teamId?, role? (BATTER, BOWLER, ALL_ROUNDER, WICKET_KEEPER), battingStyle?, bowlingStyle?, country?, dateOfBirth?}` |
 | GET | `/api/v1/tournaments` · `/{id}` | `{id, name, format, startDate, endDate}` |
 | POST / PUT | `/api/v1/tournaments[/{id}]` | `{name, format, startDate?, endDate?}` |
@@ -72,8 +72,8 @@ Delivery payload: `{kind:"DELIVERY", bowlerId, strikerId, nonStrikerId, batRuns,
 
 | Method | Path | Notes |
 |---|---|---|
-| GET | `/api/v1/players/{id}/stats` | `{playerId, matches, batting{innings, runs, balls, outs, fours, sixes, highest, average, strikeRate}, bowling{innings, balls, runs, wickets, economy, average, best}, recentBatting[], recentBowling[], dataNote}` from stored deliveries |
-| GET | `/api/v1/players/{id}/projection?battingPosition=4` | `{available, note, batting{metric, expected, testMae, modelVersion}, bowling{…}}`; `available:false` when the ML service is off |
+| GET | `/api/v1/players/{id}/stats` | `{playerId, matches, batting{innings, runs, balls, outs, fours, sixes, highest, average, strikeRate}, bowling{innings, balls, runs, wickets, economy, average, best}, recentBatting[], recentBowling[], careers[], dataNote}`. Real players: `careers` has totals per format (`{format, matches, firstMatch, lastMatch, batting, bowling}`) from Cricsheet. Demo players: `careers` is empty and the rest comes from stored deliveries |
+| GET | `/api/v1/players/{id}/projection?battingPosition=4` | `{available, note, batting{metric, expected, testMae, modelVersion}, bowling{…}}`; `available:false` when the ML service is off and for real players |
 | GET | `/api/v1/matches/{id}/video` | `{available, provider:"licensed-link", message, stream, officialLink}`; `stream` is `{kind: YOUTUBE\|HLS, embedUrl, attribution}` or null; `officialLink` is `{name, url}` of the official broadcaster for the match's series, or null. Public |
 | GET | `/api/v1/matches/streams` | `[{match, attribution, thumbnailUrl}]`: up to 12 matches in play that have a stream attached. Public |
 | PUT | `/api/v1/admin/matches/{id}/video` | ADMIN. Body `{url, attribution, rightsConfirmed:true}`. `url` is a YouTube watch / live / youtu.be / embed link (stored as a `youtube-nocookie.com` embed) or an https `.m3u8` playlist. 400 if the link is not one of those or `rightsConfirmed` is not true. Records who confirmed the rights and when |
