@@ -12,7 +12,7 @@ RUN npm run build
 # --- api: Spring Boot jar, unpacked because that starts faster than the single jar ---
 FROM maven:3.9-eclipse-temurin-21 AS api
 WORKDIR /src
-COPY deploy/render/maven-settings.xml /root/.m2/settings.xml
+COPY backend/maven-settings.xml /root/.m2/settings.xml
 COPY backend/pom.xml .
 RUN mvn -B -q dependency:go-offline
 COPY backend/src ./src
